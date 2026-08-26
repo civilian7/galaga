@@ -14,8 +14,12 @@
   var PLAYER_Y = 254;
   var PLAYER_SPEED = 1.55;
   var DUAL_OFFSET = 8;
-  var SHOT_SPEED = 4.4;
-  var FIRE_COOLDOWN = 7;      // 프레임
+  // 탄속은 「동시 2발」 제한과 한 몸이다. 느린 탄은 제한을 계속 채워 두어
+  // 발사 키를 누르고 있어도 다음 발이 안 나가게 만든다 — 4.4 일 때는 화면을
+  // 가로지르는 데 58프레임이 걸려 안 맞히면 초당 2발이 한계였다. 10 이면 25프레임이다.
+  // ★이 속도에서는 점 판정이 적을 건너뛴다. shotSweep() 이 지나온 구간으로 판정한다.
+  var SHOT_SPEED = 10;
+  var FIRE_COOLDOWN = 4;      // 프레임 — 자리가 비는 즉시 다음 발이 나가도록
   var RESPAWN_DELAY = 96;
   var INVULN_FRAMES = 96;
 
@@ -117,12 +121,26 @@
   // ---- 탄 -------------------------------------------------------------------
 
   function createShot(x, y) {
-    return { x: x, y: y, vy: -SHOT_SPEED, dead: false };
+    return { x: x, y: y, prevY: y, vy: -SHOT_SPEED, dead: false };
   }
 
   function updateShot(s) {
+    s.prevY = s.y;
     s.y += s.vy;
     if (s.y < -10) { s.dead = true; }
+  }
+
+  /**
+   * 탄이 한 프레임에 지나온 구간을 감싸는 상자.
+   *
+   * ★한 점으로 판정하면 빠른 탄이 적을 통과한다 — 탄 9px, 적 12px 이라 판정 창이
+   *   10.5px 뿐이어서, 그보다 멀리 움직인 프레임에서는 겹치는 순간이 아예 없다.
+   *   지나온 구간 전체로 보면 속도를 올려도 놓치지 않는다.
+   */
+  function shotSweep(s) {
+    var top = Math.min(s.y, s.prevY) - 4;
+    var bottom = Math.max(s.y, s.prevY) + 4;
+    return { x: s.x, y: (top + bottom) / 2, w: 3, h: bottom - top };
   }
 
   function createBullet(x, y, tx, ty, speed) {
@@ -436,6 +454,7 @@
 
     createShot: createShot,
     updateShot: updateShot,
+    shotSweep: shotSweep,
     createBullet: createBullet,
     updateBullet: updateBullet,
 

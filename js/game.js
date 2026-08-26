@@ -291,7 +291,7 @@
     for (i = shots.length - 1; i >= 0; i--) {
       var s = shots[i];
       if (s.dead) { continue; }
-      var sb = { x: s.x, y: s.y, w: 3, h: 9 };
+      var sb = E.shotSweep(s);
       var struck = false;
 
       for (j = 0; j < stage.enemies.length; j++) {
@@ -709,26 +709,65 @@
     return false;
   }
 
-  function onKeyDown(ev) {
+  /**
+   * 누른 키가 무슨 역할인지 가려낸다.
+   *
+   * ★ev.code 를 먼저 본다 — 자판의 물리 위치라 입력기(IME)가 켜져 있어도 변하지 않는다.
+   *   ev.key 로만 보면 한글 입력 상태에서 A·D 가 'ㅁ'·'ㅇ' 으로 들어와 조작이 통째로
+   *   먹히지 않는다. code 가 없는 옛 브라우저를 위해 key 로도 한 번 더 본다.
+   */
+  function keyRole(ev) {
+    switch (ev.code) {
+      case 'ArrowLeft': case 'KeyA': return 'left';
+      case 'ArrowRight': case 'KeyD': return 'right';
+      case 'Space': return 'fire';
+      case 'Enter': case 'NumpadEnter': return 'start';
+      case 'KeyP': return 'pause';
+      default: break;
+    }
     var k = ev.key;
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { input.left = true; input.aim = null; }
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { input.right = true; input.aim = null; }
-    else if (k === ' ' || k === 'Spacebar') { input.fire = true; }
-    else if (k === 'p' || k === 'P') { if (mode === 'play') { paused = !paused; } }
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { return 'left'; }
+    if (k === 'ArrowRight' || k === 'd' || k === 'D') { return 'right'; }
+    if (k === ' ' || k === 'Spacebar') { return 'fire'; }
+    if (k === 'Enter') { return 'start'; }
+    if (k === 'p' || k === 'P') { return 'pause'; }
+    return null;
+  }
 
-    if (k === ' ' || k === 'Enter' || k === 'Spacebar') {
+  function onKeyDown(ev) {
+    var role = keyRole(ev);
+    if (!role) { return; }
+
+    if (role === 'left') { input.left = true; input.aim = null; }
+    else if (role === 'right') { input.right = true; input.aim = null; }
+    else if (role === 'fire') { input.fire = true; }
+    else if (role === 'pause' && !ev.repeat && mode === 'play') { paused = !paused; }
+
+    // 자동 반복으로 들어온 키로는 판을 새로 시작하지 않는다 —
+    // 결과 화면에서 스페이스를 누르고 있으면 매 프레임 새 판이 열린다.
+    if ((role === 'fire' || role === 'start') && !ev.repeat) {
       A.wake();
       start();
-      ev.preventDefault();
     }
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(k) >= 0) { ev.preventDefault(); }
+
+    // 스페이스로 화면이 스크롤되거나, 포커스가 남은 상단 버튼이 다시 눌리지 않게 한다
+    ev.preventDefault();
   }
 
   function onKeyUp(ev) {
-    var k = ev.key;
-    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { input.left = false; }
-    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { input.right = false; }
-    else if (k === ' ' || k === 'Spacebar') { input.fire = false; }
+    var role = keyRole(ev);
+    if (role === 'left') { input.left = false; }
+    else if (role === 'right') { input.right = false; }
+    else if (role === 'fire') { input.fire = autoFire; }
+  }
+
+  /** 창이 포커스를 잃으면 keyup 이 오지 않는다 — 눌린 채로 남지 않게 털어 낸다. */
+  function releaseAll() {
+    input.left = false;
+    input.right = false;
+    input.aim = null;
+    input.fire = autoFire;
+    touching = false;
   }
 
   function canvasX(clientX) {
@@ -809,6 +848,7 @@
 
       root.addEventListener('keydown', onKeyDown);
       root.addEventListener('keyup', onKeyUp);
+      root.addEventListener('blur', releaseAll);
       canvas.addEventListener('touchstart', onTouchStart, { passive: false });
       canvas.addEventListener('touchmove', onTouchMove, { passive: false });
       canvas.addEventListener('touchend', onTouchEnd, { passive: false });

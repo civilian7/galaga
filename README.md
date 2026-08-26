@@ -29,12 +29,13 @@ shooting that boss down wins it back as a dual fighter — the same game, not a 
 | | |
 |---|---|
 | Move | `←` `→` or `A` `D` |
-| Fire | `Space` · tap the screen |
+| Fire | `Space` — **hold it down** for rapid fire · tap the screen |
 | Start | `Enter` or `Space` |
 | Pause | `P` |
 | Phone | **Drag** to move; hold to keep firing |
 
-Only **two shots** may be on screen at once. A dual fighter gets four.
+Only **two shots** may be on screen at once, as in the original — holding fire sends the next
+one the instant a shot lands or leaves the screen, about **5 shots a second**. A dual fighter gets four.
 
 ## Scoring
 
@@ -133,12 +134,13 @@ scratch and the sound is synthesised. See [LICENSE](LICENSE).
 | | |
 |---|---|
 | 이동 | `←` `→` 또는 `A` `D` |
-| 발사 | `Space` · 화면을 탭 |
+| 발사 | `Space` — **누르고 있으면 연사** · 화면을 탭 |
 | 시작 | `Enter` 또는 `Space` |
 | 일시정지 | `P` |
 | 휴대폰 | 화면을 **끌어** 움직이고, 누르고 있으면 계속 쏩니다 |
 
-총알은 화면에 **동시 두 발**까지 나갑니다. 듀얼 파이터가 되면 네 발입니다.
+총알은 원작처럼 화면에 **동시 두 발**까지 나갑니다. 누르고 있으면 한 발이 맞거나 화면을
+벗어나는 즉시 다음 발이 나가 **초당 다섯 발**쯤 됩니다. 듀얼 파이터가 되면 네 발입니다.
 
 ## 점수
 

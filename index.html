@@ -187,12 +187,13 @@
     <h3>Controls</h3>
     <table>
       <tr><th>Move</th><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd></td></tr>
-      <tr><th>Fire</th><td><kbd>Space</kbd> &middot; tap the screen</td></tr>
+      <tr><th>Fire</th><td><kbd>Space</kbd> &mdash; <em>hold it down</em> for rapid fire &middot; tap the screen</td></tr>
       <tr><th>Start</th><td><kbd>Enter</kbd> or <kbd>Space</kbd></td></tr>
       <tr><th>Pause</th><td><kbd>P</kbd></td></tr>
       <tr><th>Phone</th><td><em>Drag</em> to move; hold to keep firing</td></tr>
     </table>
-    <p>Only <em>two shots</em> may be on screen at once. A dual fighter gets four.</p>
+    <p>Only <em>two shots</em> may be on screen at once, as in the original &mdash; holding fire
+       sends the next one the instant a shot leaves the screen or lands. A dual fighter gets four.</p>
 
     <h3>Scoring</h3>
     <table>
@@ -251,31 +252,35 @@
   Game.boot(document.getElementById('screen'));
 
   var help = document.getElementById('help');
-  var btnAuto = document.getElementById('btnAuto');
-  var btnSound = document.getElementById('btnSound');
 
-  document.getElementById('btnNew').addEventListener('click', function () {
+  // ★누른 뒤 포커스를 떼어 낸다 — 버튼에 포커스가 남으면 그 다음부터 스페이스가
+  //   발사가 아니라 그 버튼을 다시 누르는 데 쓰인다(마우스로 누른 경우에 그렇다).
+  function onTap(id, fn) {
+    var el = document.getElementById(id);
+    el.addEventListener('click', function () {
+      fn(el);
+      el.blur();
+    });
+    return el;
+  }
+
+  onTap('btnNew', function () {
     Game.newGame();
-    document.getElementById('screen').focus();
   });
 
-  btnAuto.addEventListener('click', function () {
+  onTap('btnAuto', function (el) {
     var on = Game.setAutoFire(!Game.autoFire());
-    btnAuto.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
 
-  btnSound.addEventListener('click', function () {
+  onTap('btnSound', function (el) {
     var on = Audio.toggle();
-    btnSound.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (on) { Game.playIntro(); }
   });
 
-  document.getElementById('btnHelp').addEventListener('click', function () {
-    help.classList.add('on');
-  });
-  document.getElementById('btnClose').addEventListener('click', function () {
-    help.classList.remove('on');
-  });
+  onTap('btnHelp', function () { help.classList.add('on'); });
+  onTap('btnClose', function () { help.classList.remove('on'); });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') { help.classList.remove('on'); }
   });
@@ -289,7 +294,7 @@
   // (터치스크린 달린 데스크톱에서 마음대로 켜지지 않도록 pointer: coarse 로 가른다)
   if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
     Game.setAutoFire(true);
-    btnAuto.setAttribute('aria-pressed', 'true');
+    document.getElementById('btnAuto').setAttribute('aria-pressed', 'true');
   }
 })();
 </script>
