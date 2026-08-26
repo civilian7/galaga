@@ -211,10 +211,17 @@
       <tr><th>Fire</th><td><kbd>Space</kbd> &mdash; <em>hold it down</em> for rapid fire &middot; tap the screen</td></tr>
       <tr><th>Start</th><td><kbd>Enter</kbd> or <kbd>Space</kbd></td></tr>
       <tr><th>Pause</th><td><kbd>P</kbd></td></tr>
+      <tr><th>Watch</th><td><kbd>G</kbd> &mdash; it plays itself and cannot run out of lives</td></tr>
       <tr><th>Phone</th><td><em>Drag</em> to move; hold to keep firing</td></tr>
     </table>
     <p>Only <em>two shots</em> may be on screen at once, as in the original &mdash; holding fire
        sends the next one the instant a shot leaves the screen or lands. A dual fighter gets four.</p>
+
+    <p>The address bar takes three options: <em>?stage=15</em> starts on that stage (0&ndash;255),
+       <em>?speed=4</em> runs the game that many times faster, and <em>?god=1</em> starts a
+       watch-only run that flies itself. They combine &mdash;
+       <em>?god=1&amp;speed=8&amp;stage=20</em> is a fast demo from stage 20. It still dodges;
+       it simply never runs out of lives.</p>
 
     <h3>Scoring</h3>
     <table>
@@ -263,6 +270,7 @@
 <script src="js/scoring.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/stage.js"></script>
+<script src="js/autopilot.js"></script>
 <script src="js/game.js"></script>
 <script>
 (function () {
@@ -272,12 +280,22 @@
 
   Game.boot(document.getElementById('screen'));
 
-  // ?stage=15 로 열면 그 판부터 시작한다. 0~255 의 정수만 받고 나머지는 무시한다.
-  // (255 를 깨면 원작처럼 STAGE 0 으로 넘어간다 — 0 도 직접 고를 수 있다.)
+  // 주소로 받는 것 세 가지. 쓸 수 없는 값은 조용히 무시한다.
+  //   ?stage=15  그 판부터 시작 (0~255 정수, 255 를 깨면 원작처럼 STAGE 0 으로 넘어간다)
+  //   ?speed=4   배속 (1~16 정수)
+  //   ?god=1     관전 모드 — 자동으로 조종하고 잔기를 잃지 않는다. 열자마자 시작한다.
   try {
-    var wanted = new URLSearchParams(location.search).get('stage');
-    if (wanted !== null) { Game.setStartStage(wanted); }
-  } catch (err) { /* 아주 낡은 브라우저 — 1 판부터 시작한다 */ }
+    var q = new URLSearchParams(location.search);
+    Game.setStartStage(q.get('stage'));
+    Game.setSpeed(q.get('speed'));
+    var watch = q.get('god');
+    if (watch !== null && watch !== '0' && watch !== 'false') {
+      // 배속을 크게 주면 효과음이 겹쳐 시끄럽다 — 관전은 조용히 시작한다
+      if (Game.speed() > 2) { Audio.setEnabled(false); }
+      Game.setGod(true);
+      Game.newGame();
+    }
+  } catch (err) { /* 아주 낡은 브라우저 — 1 판부터 손으로 시작한다 */ }
 
   var help = document.getElementById('help');
 

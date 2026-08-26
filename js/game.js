@@ -13,6 +13,7 @@
   var A = G.Audio;
   var E = G.Entities;
   var ST = G.Stage;
+  var AP = G.Autopilot;
 
   var W = P.W;
   var H = P.H;
@@ -37,6 +38,8 @@
   var startAt = 1;          // 새 게임이 시작하는 판 — URL 의 ?stage= 로 바꾼다
   var shotsFired = 0;
   var shotsHit = 0;
+  var deaths = 0;           // 맞아서 기체를 잃은 횟수 — 관전 모드의 실력 눈금
+  var hitsBy = {};          // 무엇에 맞았나 — 자동 조종을 손볼 때 보는 눈금
 
   var stage = null;
   var player = E.createPlayer();
@@ -48,6 +51,8 @@
 
   var input = { left: false, right: false, fire: false, aim: null };
   var autoFire = false;
+  var god = false;         // 관전 모드 — 자동으로 조종하고 잔기를 잃지 않는다
+  var speed = 1;           // 배속 — 한 rAF 에서 몇 프레임을 돌릴 것인가
   var touching = false;
 
   // ---- 별밭 -----------------------------------------------------------------
@@ -133,6 +138,8 @@
     stageNo = startAt - 1;      // nextStage 가 한 칸 올려 startAt 이 된다 (0 판은 -1 에서 온다)
     shotsFired = 0;
     shotsHit = 0;
+    deaths = 0;
+    hitsBy = {};
     resultsIdle = 0;
     shots = [];
     bullets = [];
@@ -212,7 +219,9 @@
   }
 
   function loseLife() {
-    lives--;
+    // 관전 모드에서는 폭발도 리스폰도 그대로 두되 잔기만 지킨다 — 판이 끊기지 않는다
+    deaths++;
+    if (!god) { lives--; }
     if (lives < 0) {
       endGame();
       return;
@@ -334,7 +343,7 @@
       for (j = 0; j < boxes.length; j++) {
         if (E.overlap(bb, boxes[j])) {
           b.dead = true;
-          strikePlayer(boxes[j]);
+          strikePlayer(boxes[j], 'bullet');
           return;
         }
       }
@@ -350,7 +359,7 @@
       for (i = 0; i < boxes.length; i++) {
         if (E.overlap(db, boxes[i])) {
           hitEnemy(d);
-          strikePlayer(boxes[i]);
+          strikePlayer(boxes[i], 'body');
           return;
         }
       }
@@ -373,7 +382,8 @@
     }
   }
 
-  function strikePlayer(box) {
+  function strikePlayer(box, cause) {
+    hitsBy[cause] = (hitsBy[cause] || 0) + 1;
     booms.push(E.createExplosion(box.x, box.y, true));
     var lost = E.hitPlayer(player);
     if (lost) {
@@ -437,6 +447,8 @@
     }
 
     // play · dying
+    if (god && mode === 'play' && player.state === 'active') { flyForMe(); }
+
     if (player.state === 'captured') { updateCapture(); }
     else { E.updatePlayer(player, input, world); }
 
@@ -457,6 +469,81 @@
         modeTimer = 130;
       }
     }
+  }
+
+  /**
+   * 적이 앞으로 지나갈 자리를 경로에서 그대로 읽어 온다.
+   * 강하는 곡선이라 진행 방향으로 직선을 그으면 크게 빗나간다 — 경로를 아는데 어림할 이유가 없다.
+   */
+  function flightAhead(e) {
+    if (!e.path) { return null; }
+    var out = [];
+    var span = AP.LOOKAHEAD || 70;
+    for (var t = 0; t <= span; t += AP.TIME_STEP) {
+      var p = P.at(e.path, e.dist + e.speed * t);
+      if (!p) { break; }
+      out.push(p);
+    }
+    return out.length ? out : null;
+  }
+
+  /** 자동 조종에게 보여 줄 이 프레임의 화면. */
+  function autoView() {
+    var threats = [];
+    var targets = [];
+    var beams = [];
+    var i;
+
+    for (i = 0; i < bullets.length; i++) {
+      var b = bullets[i];
+      if (!b.dead) { threats.push({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, r: 2 }); }
+    }
+
+    for (i = 0; i < stage.enemies.length; i++) {
+      var e = stage.enemies[i];
+      if (!enemyVisible(e)) { continue; }
+      targets.push({ x: e.x, y: e.y, flying: e.state !== 'formation' });
+
+      // 챌린지 스테이지의 적은 지나갈 뿐 부딪혀도 해가 없다.
+      // 내 줄을 이미 지난 적도 넣는다 — 강하 경로는 되올라오기도 한다.
+      if (!stage.challenge && e.state !== 'formation' && e.y < player.y + 60) {
+        threats.push({
+          x: e.x,
+          y: e.y,
+          vx: Math.cos(e.h) * e.speed,
+          vy: Math.sin(e.h) * e.speed,
+          r: 7,
+          pts: flightAhead(e)     // 경로를 아는 적은 어림하지 않는다
+        });
+      }
+      if (e.state === 'beaming') { beams.push(E.beamShape(e)); }
+    }
+
+    var rescues = [];
+    for (i = 0; i < stage.rescues.length; i++) {
+      var r = stage.rescues[i];
+      if (!r.dead) { rescues.push({ x: r.x, y: r.y }); }
+    }
+
+    return {
+      x: player.x,
+      y: player.y,
+      half: player.dual ? 15 : 7,
+      dual: player.dual,
+      W: W,
+      threats: threats,
+      targets: targets,
+      rescues: rescues,
+      beams: beams
+    };
+  }
+
+  function flyForMe() {
+    var plan = AP.decide(autoView());
+    input.left = false;
+    input.right = false;
+    input.aim = plan.aim;
+    input.fire = plan.fire;
   }
 
   function stepEffects() {
@@ -726,6 +813,7 @@
       case 'Space': return 'fire';
       case 'Enter': case 'NumpadEnter': return 'start';
       case 'KeyP': return 'pause';
+      case 'KeyG': return 'god';
       default: break;
     }
     var k = ev.key;
@@ -734,6 +822,7 @@
     if (k === ' ' || k === 'Spacebar') { return 'fire'; }
     if (k === 'Enter') { return 'start'; }
     if (k === 'p' || k === 'P') { return 'pause'; }
+    if (k === 'g' || k === 'G') { return 'god'; }
     return null;
   }
 
@@ -745,6 +834,7 @@
     else if (role === 'right') { input.right = true; input.aim = null; }
     else if (role === 'fire') { input.fire = true; }
     else if (role === 'pause' && !ev.repeat && mode === 'play') { paused = !paused; }
+    else if (role === 'god' && !ev.repeat) { Game.setGod(!god); }
 
     // 자동 반복으로 들어온 키로는 판을 새로 시작하지 않는다 —
     // 결과 화면에서 스페이스를 누르고 있으면 매 프레임 새 판이 열린다.
@@ -825,9 +915,9 @@
     var dt = now - last;
     last = now;
     if (dt > 250) { dt = 250; }       // 탭을 오래 떠나 있었으면 몰아서 돌리지 않는다
-    acc += dt;
+    acc += dt * speed;
     var guard = 0;
-    while (acc >= FRAME && guard < 6) {
+    while (acc >= FRAME && guard < 6 * speed) {
       acc -= FRAME;
       guard++;
       if (!paused) { step(); }
@@ -883,6 +973,35 @@
     autoFire: function () { return autoFire; },
 
     /**
+     * 관전 모드. 켜면 자동으로 조종하고 잔기를 잃지 않아 멈출 때까지 판이 이어진다.
+     * 맞는 것 자체는 그대로라 폭발도 리스폰도 보인다 — 자동 조종은 탄을 실제로 피한다.
+     * @returns 켜졌는지
+     */
+    setGod: function (v) {
+      god = !!v;
+      if (!god) {
+        input.aim = null;
+        input.fire = autoFire;
+      }
+      return god;
+    },
+
+    god: function () { return god; },
+
+    /**
+     * 배속. 1~16 의 정수만 받고 그 밖의 값은 무시한다.
+     * 한 화면에 여러 프레임을 몰아 돌릴 뿐이라 궤적과 발사 간격은 등속과 같다.
+     * @returns 적용된 배속
+     */
+    setSpeed: function (v) {
+      var n = C.parseSpeed(v);
+      if (n !== null) { speed = n; }
+      return speed;
+    },
+
+    speed: function () { return speed; },
+
+    /**
      * 새 게임이 시작할 판을 정한다. 0~255 의 정수만 받고 그 밖의 값은 무시한다.
      * 이미 돌고 있는 판에는 영향이 없다 — 다음 새 게임부터 적용된다.
      * @returns 적용된 시작 판 번호
@@ -902,7 +1021,8 @@
       return {
         mode: mode, frame: frame, stage: stage, player: player, score: score, lives: lives,
         stageNo: stageNo, shots: shots, bullets: bullets, high: high,
-        shotsFired: shotsFired, shotsHit: shotsHit
+        shotsFired: shotsFired, shotsHit: shotsHit, deaths: deaths, hitsBy: hitsBy,
+        god: god, speed: speed
       };
     },
     force: function (patch) {

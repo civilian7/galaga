@@ -26,6 +26,7 @@ Motion and colour are checked by running the game and looking at it.</p>
 <script src="js/sprites.js"></script>
 <script src="js/paths.js"></script>
 <script src="js/scoring.js"></script>
+<script src="js/autopilot.js"></script>
 <script>
 (function () {
   'use strict';
@@ -300,6 +301,51 @@ Motion and colour are checked by running the game and looking at it.</p>
   eq(C.parseStage('abc'), null, 'a word is refused');
   eq(C.parseStage(''), null, 'an empty value is refused');
   eq(C.parseStage(null), null, 'nothing is refused');
+
+  group('SPEED');
+  eq(C.parseSpeed('1'), 1, 'plain speed is taken');
+  eq(C.parseSpeed('16'), 16, 'the cap is taken');
+  eq(C.parseSpeed('17'), null, 'past the cap is refused');
+  eq(C.parseSpeed('0'), null, 'a standstill is refused');
+  eq(C.parseSpeed('2.5'), null, 'a fraction is refused');
+
+  group('AUTOPILOT');
+  var AP = Galaga.Autopilot;
+  function view(patch) {
+    var v = { x: 112, y: 254, half: 7, dual: false, W: 224,
+              threats: [], targets: [], rescues: [], beams: [] };
+    Object.keys(patch || {}).forEach(function (k) { v[k] = patch[k]; });
+    return v;
+  }
+
+  eq(AP.decide(view()).fire, false, 'it does not fire at nothing');
+  eq(AP.decide(view({ targets: [{ x: 112, y: 60, flying: false }] })).fire, true,
+     'a target over the muzzle is shot at');
+  eq(AP.decide(view({ targets: [{ x: 180, y: 60, flying: false }] })).fire, false,
+     'a target far off the muzzle is not');
+  eq(AP.decide(view({ targets: [{ x: 112, y: 60, flying: false }],
+                      rescues: [{ x: 112, y: 120 }] })).fire, false,
+     'it holds fire when the captured fighter is in the way');
+
+  var chased = AP.decide(view({ targets: [{ x: 60, y: 60, flying: true }] }));
+  ok(chased.aim < 112, 'it moves towards a target');
+
+  // 바로 위에서 곧장 떨어지는 탄은 피한다
+  var dodged = AP.decide(view({ threats: [{ x: 112, y: 200, vx: 0, vy: 2.6, r: 2 }] }));
+  ok(Math.abs(dodged.aim - 112) > 9, 'it steps out of a falling bullet');
+
+  // 쏠 것이 있어도 탄이 먼저다
+  var both = AP.decide(view({ targets: [{ x: 112, y: 60, flying: true }],
+                              threats: [{ x: 112, y: 210, vx: 0, vy: 2.6, r: 2 }] }));
+  ok(Math.abs(both.aim - 112) > 9, 'dodging beats aiming');
+
+  var beamed = AP.decide(view({ beams: [{ x: 112, halfWidth: 27 }] }));
+  ok(Math.abs(beamed.aim - 112) > 20, 'it stays out from under a tractor beam');
+  ok(Math.abs(AP.decide(view({ dual: true, beams: [{ x: 112, halfWidth: 27 }] })).aim - 112) <= 4,
+     'a dual fighter ignores the beam - it cannot be caught');
+
+  var wide = AP.decide(view({ x: 10, targets: [{ x: 0, y: 60, flying: true }] }));
+  ok(wide.aim >= 9 && wide.aim <= 215, 'the chosen spot stays on screen');
 
   // ---- 결과 -----------------------------------------------------------------
   var sum = document.getElementById('summary');

@@ -25,6 +25,9 @@
   // 원작의 스테이지 카운터는 8비트다. 255 판을 깨면 0 으로 넘어간다.
   var MAX_STAGE = 255;
 
+  // 배속 상한 — 이보다 빠르면 한 화면에 60프레임 넘게 몰려 그림이 튄다
+  var MAX_SPEED = 16;
+
   var Scoring = {
     TABLE: TABLE,
     BOSS_ESCORT: BOSS_ESCORT,
@@ -33,6 +36,7 @@
     EXTRA_EVERY: EXTRA_EVERY,
     FLAG_KINDS: FLAG_KINDS,
     MAX_STAGE: MAX_STAGE,
+    MAX_SPEED: MAX_SPEED,
     CHALLENGE_PERFECT: 10000,
     CHALLENGE_PER_HIT: 100,
 
@@ -90,6 +94,18 @@
       var n = Number(value);
       if (!isFinite(n) || Math.floor(n) !== n) { return null; }
       if (n < 0 || n > MAX_STAGE) { return null; }
+      return n;
+    },
+
+    /**
+     * 배속으로 쓸 수 있는 값인지 본다 — 1~16 의 정수만 통과한다.
+     * @returns 배속, 쓸 수 없는 값이면 null
+     */
+    parseSpeed: function (value) {
+      if (value === null || value === undefined || value === '') { return null; }
+      var n = Number(value);
+      if (!isFinite(n) || Math.floor(n) !== n) { return null; }
+      if (n < 1 || n > MAX_SPEED) { return null; }
       return n;
     },
 
