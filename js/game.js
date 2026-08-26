@@ -536,8 +536,10 @@
       e = stage.enemies[i];
       if (!enemyVisible(e)) { continue; }
       S.draw(ctx, enemySprite(e), e.x, e.y, e.h + Math.PI / 2);
-      if (e.holding) {
-        // 끌려간 파이터는 보스 아래에 거꾸로 매달린다
+      // 끌려간 파이터는 보스 아래에 거꾸로 매달린다.
+      // 아직 빨려 올라가는 중이라면 그리지 않는다 — 안 그러면 올라가는 기체와
+      // 매달린 기체가 동시에 보여 두 대가 잡힌 것처럼 된다.
+      if (e.holding && !(capture && capture.boss === e)) {
         S.draw(ctx, 'fighter', e.x, e.y + 15, Math.PI);
       }
     }

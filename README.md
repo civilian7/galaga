@@ -6,6 +6,25 @@ shooting that boss down wins it back as a dual fighter — the same game, not a 
 
 **▶ [Play it](https://civilian7.github.io/galaga/)**
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/shots/shot-title.png" alt="Title screen listing what each enemy is worth"></td>
+    <td width="50%"><img src="docs/shots/shot-formation.png" alt="Forty enemies in formation with two zako peeling off to dive"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The score chart, as on the cabinet</sub></td>
+    <td align="center"><sub>Forty in formation, two peeling off</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/shots/shot-beam.png" alt="A Boss Galaga hauling the fighter up its tractor beam"></td>
+    <td><img src="docs/shots/shot-results.png" alt="Results screen showing shots fired, hits and hit-miss ratio"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The beam taking the fighter &mdash; that costs a life</sub></td>
+    <td align="center"><sub>Hit-miss ratio at the end, like the original</sub></td>
+  </tr>
+</table>
+
 *[한국어 설명은 아래에](#갤러그)*
 
 ## What is in it
@@ -71,6 +90,7 @@ js/stage.js       stage flow · flight launches · challenge stages
 js/game.js        loop · state machine · input · HUD · drawing
 tests.html        self check over the pure modules — open it in a browser
 docs/superpowers/ design document and implementation plan
+docs/shots/       the screenshots above
 ```
 
 Paths are drawn with a **turtle** — it carries a position and a heading, and you tell it to go
@@ -111,6 +131,25 @@ scratch and the sound is synthesised. See [LICENSE](LICENSE).
 그것을 되찾아 두 대가 되는 — 오락실에서 하던 그 게임 그대로입니다.
 
 **▶ [바로 플레이](https://civilian7.github.io/galaga/)**
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/shots/shot-title.png" alt="적별 점수가 적힌 시작 화면"></td>
+    <td width="50%"><img src="docs/shots/shot-formation.png" alt="40기 편대와 강하하는 자코 두 기"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>오락실 기계에 붙어 있던 그 점수표</sub></td>
+    <td align="center"><sub>40기 편대, 두 기가 이탈해 내려온다</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/shots/shot-beam.png" alt="트랙터 빔이 파이터를 끌어 올리는 장면"></td>
+    <td><img src="docs/shots/shot-results.png" alt="쏜 수·맞힌 수·명중률을 보여 주는 결과 화면"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>빔에 끌려 올라가는 중 &mdash; 잔기 한 대를 잃는다</sub></td>
+    <td align="center"><sub>끝나면 원작처럼 명중률이 뜬다</sub></td>
+  </tr>
+</table>
 
 화면에 나오는 글자는 원작을 따라 모두 영문입니다.
 
@@ -178,6 +217,7 @@ js/stage.js       스테이지 진행 · 무리 투입 · 챌린지 스테이지
 js/game.js        루프 · 상태기계 · 입력 · HUD · 그리기 지휘
 tests.html        순수 모듈 자체 검사 — 브라우저로 열면 실행
 docs/superpowers/ 설계서와 구현 계획
+docs/shots/       위 스크린샷
 ```
 
 경로는 **거북이(turtle)** 로 그립니다 — 지금 자리와 향한 방향을 들고 앞으로 가거나
