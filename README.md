@@ -90,6 +90,7 @@ js/stage.js       stage flow · flight launches · challenge stages
 js/game.js        loop · state machine · input · HUD · drawing
 tests.html        self check over the pure modules — open it in a browser
 docs/superpowers/ design document and implementation plan
+docs/prompts.md   the prompts this was built from
 docs/shots/       the screenshots above
 ```
 
@@ -217,6 +218,7 @@ js/stage.js       스테이지 진행 · 무리 투입 · 챌린지 스테이지
 js/game.js        루프 · 상태기계 · 입력 · HUD · 그리기 지휘
 tests.html        순수 모듈 자체 검사 — 브라우저로 열면 실행
 docs/superpowers/ 설계서와 구현 계획
+docs/prompts.md   이 게임을 만든 프롬프트 정리
 docs/shots/       위 스크린샷
 ```
 
