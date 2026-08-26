@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="1981년 남코 갤러가를 브라우저로 옮긴 것. 편대 진입, 트랙터 빔과 듀얼 파이터, 챌린지 스테이지까지 원작 그대로.">
+<title>갤러그</title>
+<!-- 파이터를 그대로 옮긴 아이콘. 파일 없이 인라인 SVG 로 둔다. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Cg fill='%23fff'%3E%3Crect x='7' y='2' width='2' height='6'/%3E%3Crect x='6' y='4' width='4' height='6'/%3E%3Crect x='5' y='7' width='6' height='6'/%3E%3C/g%3E%3Cg fill='%23ff3b30'%3E%3Crect x='1' y='9' width='4' height='5'/%3E%3Crect x='11' y='9' width='4' height='5'/%3E%3Crect x='7' y='4' width='2' height='5'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #05060c;
+    --panel: #0d1018;
+    --line: #1d2331;
+    --ink: #dfe4ee;
+    --dim: #78809a;
+    --red: #ff3b30;
+    --cyan: #00e6e6;
+    --gold: #ffd400;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .masthead {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+    flex: 0 0 auto;
+  }
+
+  .masthead h1 {
+    font-size: 14px;
+    letter-spacing: .34em;
+    margin: 0;
+    color: var(--red);
+    font-weight: 700;
+    text-shadow: 0 0 10px rgba(255, 59, 48, .45);
+  }
+
+  .masthead .spacer { flex: 1; }
+
+  button {
+    font: inherit;
+    font-size: 12px;
+    color: var(--ink);
+    background: #161b26;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 5px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { border-color: #2f3850; background: #1b2130; }
+  button:active { transform: translateY(1px); }
+  button[aria-pressed="false"] { color: var(--dim); }
+
+  #stage {
+    flex: 1 1 auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+  }
+
+  canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #000;
+    border: 1px solid #1a2030;
+    box-shadow: 0 0 30px rgba(0, 230, 230, .1), 0 0 90px rgba(255, 59, 48, .06);
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #help {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 6, 12, .93);
+    display: none;
+    overflow-y: auto;
+    z-index: 20;
+    padding: 24px 16px 60px;
+  }
+  #help.on { display: block; }
+  #help .inner {
+    max-width: 620px;
+    margin: 0 auto;
+  }
+  #help h2 {
+    font-size: 15px;
+    letter-spacing: .2em;
+    color: var(--red);
+    margin: 0 0 4px;
+  }
+  #help h3 {
+    font-size: 13px;
+    color: var(--cyan);
+    letter-spacing: .1em;
+    margin: 22px 0 6px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 5px;
+  }
+  #help p { margin: 6px 0; color: #b9c1d2; }
+  #help table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+  #help td, #help th {
+    text-align: left;
+    padding: 4px 8px 4px 0;
+    border-bottom: 1px solid #141924;
+    vertical-align: top;
+  }
+  #help th { color: var(--dim); font-weight: 500; white-space: nowrap; }
+  #help td.num { text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #help .close { margin-top: 26px; }
+  #help em { color: var(--gold); font-style: normal; }
+  #help .foot { color: var(--dim); font-size: 12px; margin-top: 22px; }
+  #help a { color: var(--cyan); }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <h1>갤러그</h1>
+  <span class="spacer"></span>
+  <button id="btnNew" type="button">새 게임</button>
+  <button id="btnAuto" type="button" aria-pressed="false">연사</button>
+  <button id="btnSound" type="button" aria-pressed="true">소리</button>
+  <button id="btnHelp" type="button">도움말</button>
+</div>
+
+<div id="stage">
+  <canvas id="screen" width="224" height="288" aria-label="갤러그 게임 화면"></canvas>
+</div>
+
+<div id="help">
+  <div class="inner">
+    <h2>갤러그</h2>
+    <p>1981년 남코 「갤러가」를 브라우저로 옮긴 것입니다. 편대가 날아 들어와 자리를 잡고,
+       보스가 빔으로 기체를 끌어가고, 그것을 되찾아 두 대가 되는 — 그 게임 그대로입니다.</p>
+
+    <h3>조작</h3>
+    <table>
+      <tr><th>이동</th><td><em>←</em> <em>→</em> 또는 <em>A</em> <em>D</em></td></tr>
+      <tr><th>발사</th><td><em>Space</em> · 화면을 탭</td></tr>
+      <tr><th>시작</th><td><em>Enter</em> 또는 <em>Space</em></td></tr>
+      <tr><th>일시정지</th><td><em>P</em></td></tr>
+      <tr><th>휴대폰</th><td>화면을 <em>끌어</em> 움직이고, 누르고 있으면 계속 쏩니다</td></tr>
+    </table>
+    <p>총알은 화면에 <em>동시 두 발</em>까지만 나갑니다. 듀얼 파이터가 되면 네 발입니다.</p>
+
+    <h3>점수</h3>
+    <table>
+      <tr><th></th><th>편대에 있을 때</th><th>날고 있을 때</th></tr>
+      <tr><th>자코 (파란 벌)</th><td class="num">50</td><td class="num">100</td></tr>
+      <tr><th>고에이 (붉은 나비)</th><td class="num">80</td><td class="num">160</td></tr>
+      <tr><th>보스 갤러그</th><td class="num">150</td><td class="num">400 / 800 / 1600</td></tr>
+      <tr><th>포획된 아군</th><td class="num">—</td><td class="num">1000</td></tr>
+    </table>
+    <p>보스는 <em>두 대</em>를 맞아야 죽습니다. 첫 대에 청록에서 보라로 바뀝니다.
+       호위를 데리고 내려온 보스는 호위가 살아 있을수록 값이 뜁니다 —
+       단독 400, 한 기 800, 두 기 <em>1600</em>.</p>
+    <p>엑스트라 기체는 <em>20,000점</em>에서 한 대, 그 뒤로 <em>70,000점마다</em> 한 대입니다.</p>
+
+    <h3>트랙터 빔과 듀얼 파이터</h3>
+    <p>보스가 내려오다 멈춰 빔을 펼칩니다. 빔에 닿으면 기체가 빨려 올라가 보스 아래에 붙고
+       <em>잔기 한 대를 잃습니다</em>.</p>
+    <p>그 보스를 격추하면 붙잡혔던 기체가 내려옵니다. <em>닿으면 합체</em> —
+       폭도 화력도 두 배가 되지만 <em>맞을 면적도 두 배</em>입니다.
+       내려오는 아군을 쏘면 1000점과 함께 사라집니다. 벌긴 하지만 손해입니다.</p>
+
+    <h3>챌린지 스테이지</h3>
+    <p><em>3스테이지</em>, 그 뒤로 <em>네 판마다</em>(7·11·15…) 옵니다.
+       40기가 지나갈 뿐 <em>반격하지 않습니다</em>. 맞힌 만큼 100점씩,
+       <em>전부 잡으면 10,000점</em>입니다.</p>
+
+    <h3>명중률</h3>
+    <p>게임이 끝나면 원작처럼 쏜 수·맞힌 수·명중률을 보여 줍니다.
+       챌린지 스테이지에서 쏜 것은 집계에 넣지 않습니다.</p>
+
+    <p class="foot">
+      빌드 도구도 의존성도 없습니다. 도트 스프라이트는 코드 안에 데이터로 들어 있고,
+      효과음은 음원 파일 없이 Web Audio 로 그때그때 합성합니다.<br>
+      소스 · <a href="https://github.com/civilian7/galaga">github.com/civilian7/galaga</a>
+    </p>
+
+    <button class="close" id="btnClose" type="button">닫기</button>
+  </div>
+</div>
+
+<script src="js/sprites.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/paths.js"></script>
+<script src="js/scoring.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/game.js"></script>
+<script>
+(function () {
+  'use strict';
+  var Game = Galaga.Game;
+  var Audio = Galaga.Audio;
+
+  Game.boot(document.getElementById('screen'));
+
+  var help = document.getElementById('help');
+  var btnAuto = document.getElementById('btnAuto');
+  var btnSound = document.getElementById('btnSound');
+
+  document.getElementById('btnNew').addEventListener('click', function () {
+    Game.newGame();
+    document.getElementById('screen').focus();
+  });
+
+  btnAuto.addEventListener('click', function () {
+    var on = Game.setAutoFire(!Game.autoFire());
+    btnAuto.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+
+  btnSound.addEventListener('click', function () {
+    var on = Audio.toggle();
+    btnSound.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) { Game.playIntro(); }
+  });
+
+  document.getElementById('btnHelp').addEventListener('click', function () {
+    help.classList.add('on');
+  });
+  document.getElementById('btnClose').addEventListener('click', function () {
+    help.classList.remove('on');
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') { help.classList.remove('on'); }
+  });
+
+  // 손가락이 화면 밖으로 나가도 스크롤되지 않게 한다
+  document.addEventListener('touchmove', function (ev) {
+    if (!help.classList.contains('on')) { ev.preventDefault(); }
+  }, { passive: false });
+
+  // 손가락이 주된 입력인 기기에서만 연사를 기본으로 켠다 — 탭만으로는 손이 아프다.
+  // (터치스크린 달린 데스크톱에서 마음대로 켜지지 않도록 pointer: coarse 로 가른다)
+  if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    Game.setAutoFire(true);
+    btnAuto.setAttribute('aria-pressed', 'true');
+  }
+})();
+</script>
+</body>
+</html>

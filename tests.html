@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>갤러그 · 자체 검사</title>
+<style>
+  body { background:#12121a; color:#dfe4ee; font:13px/1.7 ui-monospace, Consolas, monospace; margin:0; padding:24px 20px 60px; }
+  h1 { font-size:15px; letter-spacing:.14em; color:#ffd400; margin:0 0 4px; }
+  p.lead { color:#8b93a6; margin:0 0 20px; }
+  #summary { position:sticky; top:0; background:#12121a; padding:10px 0 14px; border-bottom:1px solid #262a36; margin-bottom:14px; font-size:14px; }
+  .grp { color:#7fb0ff; margin:18px 0 4px; letter-spacing:.08em; }
+  .ok   { color:#5fd97a; }
+  .bad  { color:#ff6b60; }
+  .case { padding-left:14px; }
+  .case .why { color:#8b93a6; padding-left:22px; }
+</style>
+</head>
+<body>
+<h1>갤러그 · 자체 검사</h1>
+<p class="lead">실행해도 눈에 보이지 않는 것들만 여기서 확인한다 — 점수, 편대 좌표, 경로, 플래그, 명중률, 스프라이트 규격.<br>
+움직임과 색은 게임을 띄워 눈으로 본다.</p>
+<div id="summary">돌리는 중…</div>
+<div id="out"></div>
+
+<script src="js/sprites.js"></script>
+<script src="js/paths.js"></script>
+<script src="js/scoring.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = Galaga.Sprites;
+  var P = Galaga.Paths;
+  var C = Galaga.Scoring;
+
+  var out = document.getElementById('out');
+  var pass = 0;
+  var fail = 0;
+
+  function group(name) {
+    var d = document.createElement('div');
+    d.className = 'grp';
+    d.textContent = '— ' + name;
+    out.appendChild(d);
+  }
+
+  function ok(cond, name, why) {
+    var d = document.createElement('div');
+    d.className = 'case ' + (cond ? 'ok' : 'bad');
+    d.textContent = (cond ? '✔ ' : '✘ ') + name;
+    out.appendChild(d);
+    if (!cond && why) {
+      var w = document.createElement('div');
+      w.className = 'why';
+      w.textContent = why;
+      out.appendChild(w);
+    }
+    if (cond) { pass++; } else { fail++; }
+  }
+
+  function eq(actual, expected, name) {
+    ok(actual === expected, name, '기댓값 ' + expected + ' · 실제 ' + actual);
+  }
+
+  function near(actual, expected, tol, name) {
+    ok(Math.abs(actual - expected) <= tol, name,
+       '기댓값 ' + expected + '±' + tol + ' · 실제 ' + actual);
+  }
+
+  // ---- 스프라이트 -----------------------------------------------------------
+  group('스프라이트 규격');
+  var sixteen = ['fighter', 'zako0', 'zako1', 'goei0', 'goei1',
+                 'boss0', 'boss1', 'bossHit0', 'bossHit1'];
+  sixteen.forEach(function (name) {
+    var pat = S.PATTERNS[name];
+    var rows = pat ? pat.length : -1;
+    var widths = pat ? pat.map(function (r) { return r.length; }) : [];
+    var bad = widths.filter(function (w) { return w !== 16; }).length;
+    ok(rows === 16 && bad === 0, name + ' 은 16행 × 16열',
+       '행 ' + rows + ' · 16열 아닌 행 ' + bad + '개 (' + widths.join(',') + ')');
+  });
+
+  ['shot', 'ebullet'].forEach(function (name) {
+    var pat = S.PATTERNS[name];
+    var w = pat[0].length;
+    var bad = pat.filter(function (r) { return r.length !== w; }).length;
+    ok(bad === 0, name + ' 은 모든 행의 폭이 같다', '어긋난 행 ' + bad + '개');
+  });
+
+  var unknown = [];
+  Object.keys(S.PATTERNS).forEach(function (name) {
+    S.PATTERNS[name].forEach(function (row) {
+      for (var i = 0; i < row.length; i++) {
+        var ch = row[i];
+        if (ch !== '.' && !S.PALETTE[ch]) { unknown.push(name + ':' + ch); }
+      }
+    });
+  });
+  ok(unknown.length === 0, '패턴에 팔레트에 없는 문자가 없다', unknown.slice(0, 8).join(', '));
+
+  ok(S.PATTERNS.bossHit0.join('') !== S.PATTERNS.boss0.join(''),
+     '피격 보스는 온전한 보스와 색이 다르다');
+
+  group('폰트');
+  var need = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ -.:%/!';
+  var missing = [];
+  for (var i = 0; i < need.length; i++) {
+    if (!S.FONT[need[i]]) { missing.push(need[i]); }
+  }
+  ok(missing.length === 0, '필요한 글자가 모두 있다', '없는 것: ' + missing.join(''));
+  var badRows = Object.keys(S.FONT).filter(function (ch) {
+    var g = S.FONT[ch];
+    return g.length !== 7 || g.some(function (v) { return v < 0 || v > 31; });
+  });
+  ok(badRows.length === 0, '모든 글자가 7행 × 5비트', badRows.join(','));
+  eq(S.textWidth('ABC'), 17, 'ABC 의 폭은 17px');
+  eq(S.textWidth(''), 0, '빈 문자열의 폭은 0');
+
+  // ---- 편대 -----------------------------------------------------------------
+  group('편대');
+  var slots = P.slots();
+  eq(slots.length, 40, '편대는 40기');
+  eq(slots.filter(function (s) { return s.kind === 'boss'; }).length, 4, '보스 4기');
+  eq(slots.filter(function (s) { return s.kind === 'goei'; }).length, 16, '고에이 16기');
+  eq(slots.filter(function (s) { return s.kind === 'zako'; }).length, 20, '자코 20기');
+
+  var xs = slots.map(function (s) { return s.hx; });
+  near(Math.min.apply(null, xs), 40, 0.001, '왼쪽 끝 열은 x=40');
+  near(Math.max.apply(null, xs), 184, 0.001, '오른쪽 끝 열은 x=184');
+  ok(xs.every(function (x) { return x >= 8 && x <= P.W - 8; }),
+     '모든 자리가 화면 안에 있다');
+
+  var rows = {};
+  slots.forEach(function (s) { rows[s.row] = s.hy; });
+  eq(rows[0], 52, '0행의 y 는 52');
+  eq(rows[4], 52 + 4 * 18, '4행의 y 는 124');
+
+  var dup = {};
+  var dupCount = 0;
+  slots.forEach(function (s) {
+    var k = P.slotKey(s.row, s.col);
+    if (dup[k]) { dupCount++; }
+    dup[k] = true;
+  });
+  eq(dupCount, 0, '같은 자리가 두 번 나오지 않는다');
+
+  group('진입 무리');
+  var covered = {};
+  var waveTotal = 0;
+  P.WAVES.forEach(function (w) {
+    waveTotal += w.slots.length;
+    w.slots.forEach(function (rc) { covered[P.slotKey(rc[0], rc[1])] = true; });
+  });
+  eq(waveTotal, 40, '다섯 무리를 합치면 40기');
+  eq(P.WAVES.length, 5, '무리는 다섯');
+  ok(P.WAVES.every(function (w) { return w.slots.length === 8; }), '무리마다 8기씩');
+  var uncovered = slots.filter(function (s) { return !covered[P.slotKey(s.row, s.col)]; });
+  eq(uncovered.length, 0, '모든 편대 자리가 어느 무리엔가 들어 있다');
+  var known = P.WAVES.filter(function (w) { return P.entryNames.indexOf(w.path) >= 0; });
+  eq(known.length, 5, '무리마다 실재하는 진입 경로를 가리킨다');
+
+  // ---- 경로 -----------------------------------------------------------------
+  group('경로 샘플링');
+  P.entryNames.forEach(function (name) {
+    var pts = P.entry(name);
+    ok(pts.length > 120, name + ' 경로는 충분히 길다', '점 ' + pts.length + '개');
+    var maxGap = 0;
+    for (var i = 1; i < pts.length; i++) {
+      maxGap = Math.max(maxGap, Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    }
+    ok(maxGap < 1.5, name + ' 은 1px 간격으로 고르게 뽑혔다', '가장 큰 간격 ' + maxGap.toFixed(3));
+    var last = pts[pts.length - 1];
+    ok(last.x > -60 && last.x < P.W + 60 && last.y > -60 && last.y < P.H + 60,
+       name + ' 은 화면 근처에서 끝난다', last.x.toFixed(1) + ',' + last.y.toFixed(1));
+  });
+
+  var e1 = P.entry('e1');
+  ok(e1[0].y > P.H, 'e1 은 화면 아래에서 시작한다', String(e1[0].y));
+  var e3 = P.entry('e3');
+  ok(e3[0].y < 0, 'e3 은 화면 위에서 시작한다', String(e3[0].y));
+
+  group('강하 궤적');
+  for (var v = 0; v < P.diveCount; v++) {
+    var d1 = P.dive(v, 112, 70, 1);
+    var d2 = P.dive(v, 112, 70, -1);
+    ok(d1.length > 200, '강하 ' + v + ' 은 충분히 길다', '점 ' + d1.length + '개');
+    var end1 = d1[d1.length - 1];
+    ok(end1.y > P.H, '강하 ' + v + ' 은 화면 아래로 빠진다', 'y=' + end1.y.toFixed(1));
+    near(d1[0].x, 112, 0.001, '강하 ' + v + ' 은 제 자리에서 시작한다');
+    var mid1 = d1[Math.floor(d1.length * 0.25)];
+    var mid2 = d2[Math.floor(d2.length * 0.25)];
+    ok(Math.abs(mid1.x - mid2.x) > 4, '강하 ' + v + ' 은 방향에 따라 갈라진다',
+       mid1.x.toFixed(1) + ' vs ' + mid2.x.toFixed(1));
+  }
+
+  group('자리로 붙는 구간');
+  var ap = P.approach(160, 100, 0, 88, 52);
+  var apEnd = ap[ap.length - 1];
+  near(apEnd.x, 88, 1.2, '제자리 x 에 닿는다');
+  near(apEnd.y, 52, 1.2, '제자리 y 에 닿는다');
+  near(apEnd.h, -Math.PI / 2, 0.001, '앉을 때는 위를 본다');
+  ok(ap.length > 40, '붙는 구간도 1px 간격으로 뽑혔다', '점 ' + ap.length + '개');
+
+  group('챌린지 경로');
+  eq(P.challengeCount, 8, '챌린지 무리는 여덟');
+  for (var c = 0; c < P.challengeCount; c++) {
+    var cp = P.challenge(c);
+    var e = cp[cp.length - 1];
+    var outside = e.x < -12 || e.x > P.W + 12 || e.y < -12 || e.y > P.H + 12;
+    ok(outside, '챌린지 ' + c + ' 은 화면 밖에서 끝난다',
+       e.x.toFixed(1) + ',' + e.y.toFixed(1));
+    ok(cp.length > 150, '챌린지 ' + c + ' 은 충분히 길다', '점 ' + cp.length + '개');
+  }
+
+  // ---- 점수 -----------------------------------------------------------------
+  group('점수');
+  eq(C.kill('zako', false), 50, '편대의 자코는 50');
+  eq(C.kill('zako', true), 100, '날고 있는 자코는 100');
+  eq(C.kill('goei', false), 80, '편대의 고에이는 80');
+  eq(C.kill('goei', true), 160, '날고 있는 고에이는 160');
+  eq(C.kill('boss', false), 150, '편대의 보스는 150');
+  eq(C.kill('boss', true, 0), 400, '단독으로 내려온 보스는 400');
+  eq(C.kill('boss', true, 1), 800, '호위 1기를 데린 보스는 800');
+  eq(C.kill('boss', true, 2), 1600, '호위 2기를 데린 보스는 1600');
+  eq(C.kill('boss', true, 5), 1600, '호위가 더 많아도 1600에서 멈춘다');
+  eq(C.CAPTURED_FIGHTER, 1000, '포획된 아군은 1000');
+
+  group('엑스트라 기체');
+  eq(C.extraCount(0), 0, '0점에서는 없다');
+  eq(C.extraCount(19999), 0, '19,999점에서도 아직 없다');
+  eq(C.extraCount(20000), 1, '20,000점에서 하나');
+  eq(C.extraCount(89999), 1, '89,999점까지 하나');
+  eq(C.extraCount(90000), 2, '90,000점에서 둘');
+  eq(C.extraCount(160000), 3, '160,000점에서 셋');
+  eq(C.extraLives(19900, 20100), 1, '20,000을 넘으면 한 대 는다');
+  eq(C.extraLives(20100, 21000), 0, '이미 넘겼으면 늘지 않는다');
+  eq(C.extraLives(0, 160000), 3, '한 번에 크게 벌면 세 대가 는다');
+
+  group('스테이지 플래그');
+  ok(C.flags(1).join(',') === '1', '1스테이지 → 1');
+  ok(C.flags(4).join(',') === '1,1,1,1', '4스테이지 → 1 네 개');
+  ok(C.flags(5).join(',') === '5', '5스테이지 → 5');
+  ok(C.flags(9).join(',') === '5,1,1,1,1', '9스테이지 → 5 하나와 1 네 개');
+  ok(C.flags(47).join(',') === '30,10,5,1,1', '47스테이지 → 30·10·5·1·1');
+  ok(C.flags(50).join(',') === '50', '50스테이지 → 50');
+  ok(C.flags(0).length === 0, '0스테이지는 플래그가 없다');
+  var f = C.flags(37);
+  eq(f.reduce(function (a, b) { return a + b; }, 0), 37, '플래그 합은 스테이지 번호');
+  ok(f.every(function (v) { return C.FLAG_KINDS.indexOf(v) >= 0; }), '없는 종류의 플래그는 안 쓴다');
+
+  group('챌린지 스테이지');
+  eq(C.isChallenge(1), false, '1스테이지는 아니다');
+  eq(C.isChallenge(3), true, '3스테이지는 챌린지');
+  eq(C.isChallenge(4), false, '4스테이지는 아니다');
+  eq(C.isChallenge(7), true, '7스테이지는 챌린지');
+  eq(C.isChallenge(11), true, '11스테이지는 챌린지');
+  eq(C.isChallenge(15), true, '15스테이지는 챌린지');
+  eq(C.isChallenge(16), false, '16스테이지는 아니다');
+  eq(C.challengeBonus(40), 10000, '전멸이면 10,000');
+  eq(C.challengeBonus(39), 3900, '39기면 3,900');
+  eq(C.challengeBonus(0), 0, '한 기도 못 맞히면 0');
+
+  group('명중률');
+  eq(C.accuracy(0, 0), 0, '쏜 적이 없으면 0');
+  eq(C.accuracy(100, 50), 50, '100발 50발이면 50%');
+  eq(C.accuracy(128, 97), 75.8, '128발 97발이면 75.8%');
+  eq(C.accuracy(3, 1), 33.3, '3발 1발이면 33.3%');
+  eq(C.accuracy(10, 10), 100, '다 맞히면 100%');
+
+  group('난이도 곡선');
+  var d1s = C.difficulty(1);
+  var d30 = C.difficulty(30);
+  ok(d30.diveInterval < d1s.diveInterval, '판이 오를수록 더 자주 내려온다');
+  ok(d30.diveSpeed > d1s.diveSpeed, '판이 오를수록 더 빠르게 내려온다');
+  ok(d30.fireChance > d1s.fireChance, '판이 오를수록 더 자주 쏜다');
+  ok(d1s.diveInterval > 0 && d1s.maxDivers >= 1, '1스테이지 값이 말이 된다');
+  ok(C.difficulty(200).diveInterval === C.difficulty(25).diveInterval,
+     '난이도는 어느 지점에서 멈춘다 — 무한히 어려워지지 않는다');
+
+  // ---- 결과 -----------------------------------------------------------------
+  var sum = document.getElementById('summary');
+  sum.className = fail === 0 ? 'ok' : 'bad';
+  sum.textContent = fail === 0
+    ? '전부 통과 — ' + pass + '건'
+    : (fail + '건 실패 / ' + (pass + fail) + '건');
+  document.title = (fail === 0 ? '통과 ' : '실패 ') + pass + '/' + (pass + fail);
+  window.__results = { pass: pass, fail: fail };
+})();
+</script>
+</body>
+</html>

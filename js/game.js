@@ -1,0 +1,861 @@
+// 루프 · 상태기계 · 입력 · HUD · 그리기 지휘.
+//
+// 60fps 고정 타임스텝으로 돈다 — 원작이 프레임 단위로 굴렀으므로 이래야 궤적과
+// 발사 간격이 원작과 같아진다. 화면이 120Hz 여도 게임 속도는 변하지 않는다.
+
+(function (root) {
+  'use strict';
+
+  var G = root.Galaga;
+  var S = G.Sprites;
+  var P = G.Paths;
+  var C = G.Scoring;
+  var A = G.Audio;
+  var E = G.Entities;
+  var ST = G.Stage;
+
+  var W = P.W;
+  var H = P.H;
+  var FRAME = 1000 / 60;
+  var HI_KEY = 'galaga.hiscore';
+
+  var canvas = null;
+  var ctx = null;
+
+  // ---- 판 상태 ---------------------------------------------------------------
+
+  var mode = 'title';       // title | stageIntro | play | respawn | stageEnd | challengeEnd | dying | gameOver | results
+  var modeTimer = 0;
+  var resultsIdle = 0;
+  var paused = false;
+  var frame = 0;
+
+  var score = 0;
+  var high = 0;
+  var lives = 0;
+  var stageNo = 0;
+  var shotsFired = 0;
+  var shotsHit = 0;
+
+  var stage = null;
+  var player = E.createPlayer();
+  var shots = [];
+  var bullets = [];
+  var booms = [];
+  var floaters = [];        // 점수가 잠깐 떠오르는 것
+  var capture = null;       // 포획 연출 진행 상태
+
+  var input = { left: false, right: false, fire: false, aim: null };
+  var autoFire = false;
+  var touching = false;
+
+  // ---- 별밭 -----------------------------------------------------------------
+
+  var STAR_COLORS = ['#ffffff', '#8fd0ff', '#ff8f8f', '#8fff9f', '#ffe98f', '#d0a0ff'];
+  var stars = [];
+
+  function initStars() {
+    stars = [];
+    for (var i = 0; i < 74; i++) {
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        v: 0.24 + Math.random() * 0.62,
+        c: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)],
+        period: 60 + Math.floor(Math.random() * 130),
+        phase: Math.floor(Math.random() * 200)
+      });
+    }
+  }
+
+  function updateStars() {
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      s.y += s.v;
+      if (s.y > H) {
+        s.y -= H;
+        s.x = Math.random() * W;
+      }
+    }
+  }
+
+  function drawStars() {
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      if ((frame + s.phase) % s.period > s.period * 0.62) { continue; }
+      ctx.fillStyle = s.c;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+    }
+  }
+
+  // ---- 세계(적이 바깥과 이야기하는 창구) --------------------------------------
+
+  var world = {
+    player: player,
+    difficulty: C.difficulty(1),
+    formOffset: function () { return stage ? ST.formOffset(stage) : 0; },
+    shotCount: function () { return shots.length; },
+    bulletCount: function () { return bullets.length; },
+    spawnShot: function (x, y) {
+      shots.push(E.createShot(x, y));
+      if (!stage || !stage.challenge) { shotsFired++; }
+      A.fire();
+    },
+    spawnBullet: function (x, y, tx, ty, speed) {
+      bullets.push(E.createBullet(x, y, tx, ty, speed));
+    },
+    onSettled: function () {},
+    onDive: function () { A.dive(); },
+    onBeamOpen: function () { A.beam(); },
+    onCapture: function (boss) { beginCapture(boss); },
+    onPlayerGone: function () { afterPlayerDeath(); }
+  };
+
+  // ---- 시작·진행 -------------------------------------------------------------
+
+  function loadHigh() {
+    try {
+      var v = parseInt(root.localStorage.getItem(HI_KEY) || '0', 10);
+      high = isNaN(v) ? 0 : v;
+    } catch (err) {
+      high = 0;
+    }
+  }
+
+  function saveHigh() {
+    try { root.localStorage.setItem(HI_KEY, String(high)); } catch (err) { /* 사생활 모드 — 그냥 넘어간다 */ }
+  }
+
+  function newGame() {
+    score = 0;
+    lives = 3;
+    stageNo = 0;
+    shotsFired = 0;
+    shotsHit = 0;
+    resultsIdle = 0;
+    shots = [];
+    bullets = [];
+    booms = [];
+    floaters = [];
+    capture = null;
+    player = E.createPlayer();
+    world.player = player;
+    nextStage();
+    A.coin();
+  }
+
+  function nextStage() {
+    stageNo++;
+    world.difficulty = C.difficulty(stageNo);
+    stage = ST.create(stageNo);
+    shots = [];
+    bullets = [];
+    player.state = 'waiting';
+    player.x = W / 2;
+    player.y = E.PLAYER_Y;
+    mode = 'stageIntro';
+    modeTimer = stage.challenge ? 132 : 108;
+    if (stage.challenge) { A.challengeStart(); } else { A.stageStart(); }
+  }
+
+  function startPlay() {
+    mode = 'play';
+    player.state = 'active';
+    player.invuln = 40;
+    stage.waveTimer = 12;
+  }
+
+  function addScore(n) {
+    var before = score;
+    score += n;
+    if (score > high) {
+      high = score;
+      saveHigh();
+    }
+    var gained = C.extraLives(before, score);
+    if (gained > 0) {
+      lives += gained;
+      A.extraLife();
+    }
+  }
+
+  function floater(x, y, text, color) {
+    floaters.push({ x: x, y: y, text: String(text), color: color || '#ffffff', t: 46 });
+  }
+
+  // ---- 포획 -----------------------------------------------------------------
+
+  function beginCapture(boss) {
+    if (capture) { return; }
+    capture = { boss: boss, t: 0, sx: player.x, sy: player.y };
+    boss.holding = true;
+    player.state = 'captured';
+    player.capturedBy = boss;
+    A.capture();
+  }
+
+  function updateCapture() {
+    if (!capture) { return; }
+    capture.t++;
+    var boss = capture.boss;
+    var t = Math.min(1, capture.t / 78);
+    var tx = boss.x;
+    var ty = boss.y + 16;
+    player.x = capture.sx + (tx - capture.sx) * t;
+    player.y = capture.sy + (ty - capture.sy) * t;
+    if (capture.t >= 78) {
+      capture = null;
+      player.state = 'waiting';
+      loseLife();
+    }
+  }
+
+  function loseLife() {
+    lives--;
+    if (lives < 0) {
+      endGame();
+      return;
+    }
+    player.dual = false;
+    player.x = W / 2;
+    player.y = E.PLAYER_Y;
+    player.state = 'waiting';
+    player.invuln = E.INVULN_FRAMES;
+    modeTimer = 70;
+    mode = 'respawn';
+    if (stage) { ST.recall(stage); }
+  }
+
+  function afterPlayerDeath() {
+    loseLife();
+  }
+
+  function endGame() {
+    mode = 'gameOver';
+    modeTimer = 150;
+    player.state = 'idle';
+    A.gameOver();
+  }
+
+  // ---- 충돌 -----------------------------------------------------------------
+
+  function enemyVisible(e) {
+    if (e.dead || e.state === 'waiting') { return false; }
+    if ((e.state === 'entering' || e.state === 'crossing') && e.dist < 0) { return false; }
+    return true;
+  }
+
+  function killEnemy(e) {
+    e.dead = true;
+    booms.push(E.createExplosion(e.x, e.y, false));
+    A.explodeEnemy();
+    if (stage.beamer === e) { stage.beamer = null; }
+    if (e.holding) {
+      e.holding = false;
+      stage.rescues.push(E.createRescue(e.x, e.y + 14, player.x));
+    }
+    // 데리고 나온 호위는 보스를 잃으면 흩어져 돌아간다
+    if (e.escorts) {
+      e.escorts.forEach(function (esc) {
+        if (esc && !esc.dead) { esc.escortOf = null; }
+      });
+    }
+  }
+
+  function hitEnemy(e) {
+    shotsHit += (stage.challenge ? 0 : 1);
+    if (stage.challenge) {
+      stage.hits++;
+      killEnemy(e);
+      return;
+    }
+    if (e.kind === 'boss' && e.hp > 1) {
+      e.hp--;
+      e.hurt = true;
+      A.fire();
+      return;
+    }
+    var flying = e.state !== 'formation';
+    var escorts = e.kind === 'boss' ? ST.livingEscorts(e) : 0;
+    var pts = C.kill(e.kind, flying, escorts);
+    killEnemy(e);
+    addScore(pts);
+    if (pts >= 400) { floater(e.x, e.y, pts, e.kind === 'boss' ? '#00e6e6' : '#ffffff'); }
+  }
+
+  function collide() {
+    var i;
+    var j;
+
+    // 내 탄 vs 적
+    for (i = shots.length - 1; i >= 0; i--) {
+      var s = shots[i];
+      if (s.dead) { continue; }
+      var sb = { x: s.x, y: s.y, w: 3, h: 9 };
+      var struck = false;
+
+      for (j = 0; j < stage.enemies.length; j++) {
+        var e = stage.enemies[j];
+        if (!enemyVisible(e)) { continue; }
+        if (E.overlap(sb, E.enemyBox(e))) {
+          hitEnemy(e);
+          struck = true;
+          break;
+        }
+      }
+      if (struck) { s.dead = true; continue; }
+
+      // 되찾으러 내려오는 아군을 쏘면 1000점 — 벌긴 하지만 손해다
+      for (j = 0; j < stage.rescues.length; j++) {
+        var r = stage.rescues[j];
+        if (r.dead) { continue; }
+        if (E.overlap(sb, { x: r.x, y: r.y, w: 12, h: 12 })) {
+          r.dead = true;
+          s.dead = true;
+          booms.push(E.createExplosion(r.x, r.y, false));
+          A.explodeEnemy();
+          addScore(C.CAPTURED_FIGHTER);
+          floater(r.x, r.y, C.CAPTURED_FIGHTER, '#ffd400');
+          shotsHit++;
+          break;
+        }
+      }
+    }
+
+    if (player.state !== 'active' || player.invuln > 0) { return; }
+    var boxes = E.playerBoxes(player);
+
+    // 적 탄 vs 나
+    for (i = bullets.length - 1; i >= 0; i--) {
+      var b = bullets[i];
+      if (b.dead) { continue; }
+      var bb = { x: b.x, y: b.y, w: 3, h: 7 };
+      for (j = 0; j < boxes.length; j++) {
+        if (E.overlap(bb, boxes[j])) {
+          b.dead = true;
+          strikePlayer(boxes[j]);
+          return;
+        }
+      }
+    }
+
+    // 내려오는 적 몸통 vs 나.
+    // 챌린지 스테이지는 지나갈 뿐 해치지 않는다 — 원작에서도 여기서는 죽지 않는다.
+    if (stage.challenge) { return; }
+    for (j = 0; j < stage.enemies.length; j++) {
+      var d = stage.enemies[j];
+      if (!enemyVisible(d) || d.state === 'formation') { continue; }
+      var db = E.enemyBox(d);
+      for (i = 0; i < boxes.length; i++) {
+        if (E.overlap(db, boxes[i])) {
+          hitEnemy(d);
+          strikePlayer(boxes[i]);
+          return;
+        }
+      }
+    }
+
+    // 되찾은 아군과 만나면 합체
+    for (j = 0; j < stage.rescues.length; j++) {
+      var rc = stage.rescues[j];
+      if (rc.dead) { continue; }
+      for (i = 0; i < boxes.length; i++) {
+        if (E.overlap({ x: rc.x, y: rc.y, w: 17, h: 15 }, boxes[i])) {
+          rc.dead = true;
+          player.dual = true;
+          player.invuln = 30;
+          A.rescue();
+          floater(player.x, player.y - 18, 'DUAL', '#00e6e6');
+          return;
+        }
+      }
+    }
+  }
+
+  function strikePlayer(box) {
+    booms.push(E.createExplosion(box.x, box.y, true));
+    var lost = E.hitPlayer(player);
+    if (lost) {
+      A.explodePlayer();
+      mode = 'dying';
+    } else {
+      A.explodeEnemy();
+    }
+  }
+
+  // ---- 한 프레임 --------------------------------------------------------------
+
+  function step() {
+    frame++;
+    updateStars();
+
+    if (mode === 'title') {
+      stepTitle();
+      return;
+    }
+    if (mode === 'gameOver') {
+      // 판은 계속 돌아간다 — 얼어붙은 화면 위에 GAME OVER 만 뜨면 어색하다
+      if (stage) { ST.update(stage, world); }
+      stepEffects();
+      if (--modeTimer <= 0) { mode = 'results'; modeTimer = 60; }
+      return;
+    }
+    if (mode === 'results') {
+      if (modeTimer > 0) { modeTimer--; }
+      else if (++resultsIdle > 780) { mode = 'title'; modeTimer = 0; resultsIdle = 0; A.intro(); }
+      stepEffects();
+      return;
+    }
+
+    if (mode === 'stageIntro') {
+      stepEffects();
+      if (--modeTimer <= 0) { startPlay(); }
+      return;
+    }
+
+    if (mode === 'respawn') {
+      ST.update(stage, world);
+      stepEffects();
+      if (--modeTimer <= 0) {
+        mode = 'play';
+        player.state = 'active';
+      }
+      return;
+    }
+
+    if (mode === 'stageEnd') {
+      stepEffects();
+      if (--modeTimer <= 0) { nextStage(); }
+      return;
+    }
+
+    if (mode === 'challengeEnd') {
+      stepEffects();
+      if (--modeTimer <= 0) { nextStage(); }
+      return;
+    }
+
+    // play · dying
+    if (player.state === 'captured') { updateCapture(); }
+    else { E.updatePlayer(player, input, world); }
+
+    ST.update(stage, world);
+    stepEffects();
+
+    if (mode === 'play' || mode === 'dying') { collide(); }
+
+    if (stage.phase === 'clear' && mode === 'play') {
+      if (stage.challenge) {
+        var bonus = C.challengeBonus(stage.hits);
+        addScore(bonus);
+        mode = 'challengeEnd';
+        modeTimer = 210;
+        if (stage.hits >= 40) { A.perfect(); } else { A.challengeMiss(); }
+      } else {
+        mode = 'stageEnd';
+        modeTimer = 130;
+      }
+    }
+  }
+
+  function stepEffects() {
+    var i;
+    for (i = 0; i < shots.length; i++) { E.updateShot(shots[i]); }
+    shots = shots.filter(function (s) { return !s.dead; });
+    for (i = 0; i < bullets.length; i++) { E.updateBullet(bullets[i]); }
+    bullets = bullets.filter(function (b) { return !b.dead; });
+    for (i = 0; i < booms.length; i++) { E.updateExplosion(booms[i]); }
+    booms = booms.filter(function (b) { return !b.dead; });
+    for (i = 0; i < floaters.length; i++) { floaters[i].t--; }
+    floaters = floaters.filter(function (f) { return f.t > 0; });
+  }
+
+  function stepTitle() {
+    modeTimer++;
+  }
+
+  // ---- 그리기 ----------------------------------------------------------------
+
+  function enemySprite(e) {
+    var f = e.anim < E.ANIM_PERIOD / 2 ? 0 : 1;
+    if (e.kind === 'boss') { return (e.hp > 1 ? 'boss' : 'bossHit') + f; }
+    if (e.kind === 'goei') { return 'goei' + f; }
+    return 'zako' + f;
+  }
+
+  function drawBeam(e) {
+    var sh = E.beamShape(e);
+    if (sh.height < 2) { return; }
+    var colors = ['#00e6e6', '#3a6bff', '#9040ff'];
+    var scroll = Math.floor(frame / 2);
+    for (var d = 0; d < sh.height; d += 2) {
+      var half = sh.halfWidth * (d / E.BEAM_H);
+      if (half < 0.5) { continue; }
+      ctx.fillStyle = colors[(Math.floor(d / 2) + scroll) % colors.length];
+      ctx.globalAlpha = 0.5 + 0.35 * sh.grow;
+      ctx.fillRect(Math.round(sh.x - half), Math.round(sh.top + d), Math.round(half * 2), 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(sh.x - sh.halfWidth), Math.round(sh.top + sh.height - 1),
+                 Math.max(1, Math.round(sh.halfWidth * 2)), 1);
+  }
+
+  function drawPlayerShip(x, y, angle) {
+    S.draw(ctx, 'fighter', x, y, angle);
+  }
+
+  function drawPlayer() {
+    if (player.state === 'idle' || player.state === 'dying') { return; }
+    if (player.state === 'waiting' && mode !== 'respawn') { return; }
+    if (player.invuln > 0 && Math.floor(frame / 4) % 2 === 0 && player.state !== 'captured') { return; }
+    if (player.state === 'captured') {
+      // 빨려 올라가는 동안 빙글 돈다
+      drawPlayerShip(player.x, player.y, capture ? capture.t * 0.22 : 0);
+      return;
+    }
+    if (player.dual) {
+      drawPlayerShip(player.x - E.DUAL_OFFSET, player.y, 0);
+      drawPlayerShip(player.x + E.DUAL_OFFSET, player.y, 0);
+    } else {
+      drawPlayerShip(player.x, player.y, 0);
+    }
+  }
+
+  function drawStage() {
+    var i;
+    var e;
+
+    for (i = 0; i < stage.enemies.length; i++) {
+      e = stage.enemies[i];
+      if (!enemyVisible(e)) { continue; }
+      if (e.state === 'beaming' || e.state === 'beamdive') { drawBeam(e); }
+    }
+
+    for (i = 0; i < stage.enemies.length; i++) {
+      e = stage.enemies[i];
+      if (!enemyVisible(e)) { continue; }
+      S.draw(ctx, enemySprite(e), e.x, e.y, e.h + Math.PI / 2);
+      if (e.holding) {
+        // 끌려간 파이터는 보스 아래에 거꾸로 매달린다
+        S.draw(ctx, 'fighter', e.x, e.y + 15, Math.PI);
+      }
+    }
+
+    for (i = 0; i < stage.rescues.length; i++) {
+      var r = stage.rescues[i];
+      if (r.dead) { continue; }
+      S.draw(ctx, 'fighter', r.x, r.y, Math.PI);
+    }
+  }
+
+  function drawHud() {
+    var blink = Math.floor(frame / 24) % 2 === 0;
+    if (blink || mode !== 'play') { S.text(ctx, '1UP', 10, 1, '#ff3b30'); }
+    S.text(ctx, String(score), 68, 9, '#ffffff', 'right');
+    S.text(ctx, 'HIGH SCORE', 130, 1, '#ff3b30');
+    S.text(ctx, String(high), 159, 9, '#ffffff', 'center');
+
+    // 남은 기체
+    var shown = Math.min(lives, 6);
+    for (var i = 0; i < shown; i++) {
+      S.draw(ctx, 'fighter', 12 + i * 15, H - 8, 0);
+    }
+    if (lives > 6) { S.text(ctx, 'X' + lives, 12 + 6 * 15, H - 11, '#ffffff'); }
+
+    // 스테이지 플래그 — 오른쪽에서 왼쪽으로 쌓는다
+    var flags = C.flags(stageNo);
+    var x = W - 3;
+    for (var f = 0; f < flags.length && x > 100; f++) {
+      var spec = S.FLAG_SPEC[flags[f]];
+      x -= spec.w + 1;
+      S.flag(ctx, x, H - spec.h - 2, flags[f]);
+    }
+  }
+
+  function centerText(str, y, color) {
+    S.text(ctx, str, W / 2, y, color, 'center');
+  }
+
+  function drawOverlays() {
+    var i;
+    for (i = 0; i < floaters.length; i++) {
+      var f = floaters[i];
+      ctx.globalAlpha = Math.min(1, f.t / 18);
+      S.text(ctx, f.text, f.x, f.y - 4, f.color, 'center');
+      ctx.globalAlpha = 1;
+    }
+
+    if (mode === 'stageIntro') {
+      if (stage.challenge) {
+        centerText('CHALLENGING STAGE', 130, '#ffd400');
+      } else {
+        centerText('STAGE ' + stageNo, 130, '#00e6e6');
+      }
+    }
+
+    if (mode === 'respawn' && lives >= 0) {
+      centerText('READY', 150, '#ff3b30');
+    }
+
+    if (mode === 'challengeEnd') {
+      centerText('NUMBER OF HITS', 108, '#ffffff');
+      centerText(String(stage.hits), 122, '#ffd400');
+      if (stage.hits >= 40) {
+        centerText('PERFECT !', 142, '#00e6e6');
+        centerText('SPECIAL BONUS 10000 PTS', 156, '#ffd400');
+      } else {
+        centerText('BONUS ' + (stage.hits * 100) + ' PTS', 142, '#ffd400');
+      }
+    }
+
+    if (mode === 'gameOver') {
+      centerText('GAME OVER', 130, '#ff3b30');
+    }
+
+    if (mode === 'results') {
+      centerText('-RESULTS-', 84, '#ffd400');
+      S.text(ctx, 'SHOTS FIRED', 34, 108, '#ffffff');
+      S.text(ctx, String(shotsFired), 190, 108, '#00e6e6', 'right');
+      S.text(ctx, 'NUMBER OF HITS', 34, 124, '#ffffff');
+      S.text(ctx, String(shotsHit), 190, 124, '#00e6e6', 'right');
+      centerText('HIT-MISS RATIO  ' + C.accuracy(shotsFired, shotsHit).toFixed(1) + ' %', 148, '#ffd400');
+      if (modeTimer <= 0 && Math.floor(frame / 22) % 2 === 0) {
+        centerText('PRESS START', 190, '#ffffff');
+      }
+    }
+
+    if (paused && mode === 'play') {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 0, W, H);
+      centerText('PAUSE', 138, '#ffffff');
+    }
+  }
+
+  function drawTitle() {
+    // 큰 글자는 폰트를 두 배로 늘려 찍는다
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(W / 2, 40);
+    ctx.scale(3, 3);
+    S.text(ctx, 'GALAGA', 0, 0, '#ff3b30', 'center');
+    ctx.restore();
+
+    centerText('- SCORE -', 78, '#00e6e6');
+    var rows = [
+      { sprite: 'zako0', a: '50', b: '100' },
+      { sprite: 'goei0', a: '80', b: '160' },
+      { sprite: 'boss0', a: '150', b: '400' }
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      var y = 98 + i * 24;
+      S.draw(ctx, rows[i].sprite, 62, y + 4, 0);
+      S.text(ctx, rows[i].a, 118, y, '#ffffff', 'right');
+      S.text(ctx, 'PTS', 122, y, '#ffffff');
+      S.text(ctx, rows[i].b, 118, y + 9, '#ffd400', 'right');
+      S.text(ctx, 'PTS', 122, y + 9, '#ffd400');
+    }
+    S.text(ctx, '800', 118, 98 + 2 * 24 + 18, '#ffd400', 'right');
+    S.text(ctx, 'PTS', 122, 98 + 2 * 24 + 18, '#ffd400');
+    S.text(ctx, '1600', 118, 98 + 2 * 24 + 27, '#ffd400', 'right');
+    S.text(ctx, 'PTS', 122, 98 + 2 * 24 + 27, '#ffd400');
+
+    if (Math.floor(modeTimer / 24) % 2 === 0) {
+      centerText('PRESS START', 212, '#ffffff');
+    }
+    centerText('SPACE  OR  TAP SCREEN', 230, '#8b93a6');
+    centerText('WEB REMAKE OF NAMCO 1981', 252, '#5a6070');
+  }
+
+  function render() {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
+    drawStars();
+
+    if (mode === 'title') {
+      drawTitle();
+      drawHudTitle();
+      return;
+    }
+
+    // 결과 화면에서는 판을 걷어낸다 — 원작도 빈 화면에 성적만 띄운다
+    if (stage && mode !== 'results') { drawStage(); }
+    drawPlayer();
+
+    var i;
+    for (i = 0; i < shots.length; i++) { S.draw(ctx, 'shot', shots[i].x, shots[i].y, 0); }
+    for (i = 0; i < bullets.length; i++) { S.draw(ctx, 'ebullet', bullets[i].x, bullets[i].y, 0); }
+    for (i = 0; i < booms.length; i++) {
+      S.explosion(ctx, booms[i].x, booms[i].y, booms[i].frame, booms[i].big);
+    }
+
+    drawHud();
+    drawOverlays();
+  }
+
+  function drawHudTitle() {
+    S.text(ctx, 'HIGH SCORE', 130, 1, '#ff3b30');
+    S.text(ctx, String(high), 159, 9, '#ffffff', 'center');
+  }
+
+  // ---- 입력 -----------------------------------------------------------------
+
+  function start() {
+    A.wake();
+    if (mode === 'title' || (mode === 'results' && modeTimer <= 0)) {
+      newGame();
+      return true;
+    }
+    return false;
+  }
+
+  function onKeyDown(ev) {
+    var k = ev.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { input.left = true; input.aim = null; }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { input.right = true; input.aim = null; }
+    else if (k === ' ' || k === 'Spacebar') { input.fire = true; }
+    else if (k === 'p' || k === 'P') { if (mode === 'play') { paused = !paused; } }
+
+    if (k === ' ' || k === 'Enter' || k === 'Spacebar') {
+      A.wake();
+      start();
+      ev.preventDefault();
+    }
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(k) >= 0) { ev.preventDefault(); }
+  }
+
+  function onKeyUp(ev) {
+    var k = ev.key;
+    if (k === 'ArrowLeft' || k === 'a' || k === 'A') { input.left = false; }
+    else if (k === 'ArrowRight' || k === 'd' || k === 'D') { input.right = false; }
+    else if (k === ' ' || k === 'Spacebar') { input.fire = false; }
+  }
+
+  function canvasX(clientX) {
+    var r = canvas.getBoundingClientRect();
+    return (clientX - r.left) / r.width * W;
+  }
+
+  function onTouchStart(ev) {
+    ev.preventDefault();
+    A.wake();
+    if (start()) { return; }
+    touching = true;
+    input.aim = canvasX(ev.touches[0].clientX);
+    input.fire = true;
+  }
+
+  function onTouchMove(ev) {
+    ev.preventDefault();
+    if (!touching) { return; }
+    input.aim = canvasX(ev.touches[0].clientX);
+  }
+
+  function onTouchEnd(ev) {
+    ev.preventDefault();
+    touching = false;
+    input.aim = null;
+    input.fire = autoFire;
+  }
+
+  // ---- 화면 맞추기 ------------------------------------------------------------
+
+  function resize() {
+    // 좁은 화면에서는 여백을 거의 두지 않는다 — 폭이 곧 화면 크기를 정하기 때문이다
+    var pad = root.innerWidth < 520 ? 2 : 12;
+    var availW = Math.max(160, root.innerWidth - pad * 2);
+    var availH = Math.max(200, root.innerHeight - (canvas.parentElement.offsetTop || 0) - 24);
+    var s = Math.min(availW / W, availH / H);
+    if (s >= 2) { s = Math.floor(s); }
+    s = Math.max(1, s);
+    canvas.style.width = (W * s) + 'px';
+    canvas.style.height = (H * s) + 'px';
+  }
+
+  // ---- 루프 -----------------------------------------------------------------
+
+  var acc = 0;
+  var last = 0;
+
+  function loop(now) {
+    root.requestAnimationFrame(loop);
+    if (!last) { last = now; }
+    var dt = now - last;
+    last = now;
+    if (dt > 250) { dt = 250; }       // 탭을 오래 떠나 있었으면 몰아서 돌리지 않는다
+    acc += dt;
+    var guard = 0;
+    while (acc >= FRAME && guard < 6) {
+      acc -= FRAME;
+      guard++;
+      if (!paused) { step(); }
+      else { frame++; }
+    }
+    render();
+  }
+
+  // ---- 바깥에서 부르는 것 ------------------------------------------------------
+
+  var Game = {
+    boot: function (canvasEl) {
+      canvas = canvasEl;
+      canvas.width = W;
+      canvas.height = H;
+      ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      S.init();
+      initStars();
+      loadHigh();
+
+      root.addEventListener('keydown', onKeyDown);
+      root.addEventListener('keyup', onKeyUp);
+      canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+      canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+      canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+      canvas.addEventListener('touchcancel', onTouchEnd, { passive: false });
+      canvas.addEventListener('mousedown', function () { A.wake(); start(); });
+      root.addEventListener('resize', resize);
+      root.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
+
+      resize();
+      root.requestAnimationFrame(loop);
+    },
+
+    newGame: function () {
+      A.wake();
+      newGame();
+    },
+
+    togglePause: function () {
+      if (mode === 'play') { paused = !paused; }
+      return paused;
+    },
+
+    setAutoFire: function (v) {
+      autoFire = !!v;
+      if (!touching) { input.fire = autoFire; }
+      return autoFire;
+    },
+
+    autoFire: function () { return autoFire; },
+    playIntro: function () { A.wake(); A.intro(); },
+    resize: resize,
+
+    // 검사·디버깅용 창구
+    debug: function () {
+      return {
+        mode: mode, frame: frame, stage: stage, player: player, score: score, lives: lives,
+        stageNo: stageNo, shots: shots, bullets: bullets, high: high,
+        shotsFired: shotsFired, shotsHit: shotsHit
+      };
+    },
+    force: function (patch) {
+      if (patch.stageNo !== undefined) { stageNo = patch.stageNo - 1; nextStage(); }
+      if (patch.mode) { mode = patch.mode; }
+      if (patch.lives !== undefined) { lives = patch.lives; }
+      if (patch.dual !== undefined) { player.dual = patch.dual; }
+    }
+  };
+
+  root.Galaga.Game = Game;
+})(typeof window !== 'undefined' ? window : this);
