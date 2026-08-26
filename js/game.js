@@ -145,7 +145,7 @@
   }
 
   function nextStage() {
-    stageNo++;
+    stageNo = C.nextStage(stageNo);
     world.difficulty = C.difficulty(stageNo);
     stage = ST.create(stageNo);
     shots = [];

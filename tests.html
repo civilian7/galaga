@@ -277,6 +277,18 @@ Motion and colour are checked by running the game and looking at it.</p>
   ok(C.difficulty(200).diveInterval === C.difficulty(25).diveInterval,
      'difficulty stops climbing at some point - it does not run away');
 
+  group('STAGE ROLLOVER');
+  eq(C.nextStage(1), 2, 'one leads to two');
+  eq(C.nextStage(254), 255, '254 leads to 255');
+  eq(C.nextStage(255), 0, '255 rolls over to stage 0');
+  eq(C.nextStage(0), 1, 'stage 0 leads back to stage 1');
+  eq(C.isChallenge(0), false, 'stage 0 is a plain stage, not a challenging one');
+  eq(C.flags(0).length, 0, 'stage 0 flies no flags');
+  eq(C.difficulty(0).diveInterval, C.difficulty(255).diveInterval,
+     'stage 0 keeps the difficulty of stage 255');
+  ok(C.difficulty(1).diveInterval > C.difficulty(0).diveInterval,
+     'the stage after the rollover is easy again');
+
   // ---- 결과 -----------------------------------------------------------------
   var sum = document.getElementById('summary');
   sum.className = fail === 0 ? 'ok' : 'bad';

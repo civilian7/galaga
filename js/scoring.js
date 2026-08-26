@@ -22,6 +22,9 @@
 
   var FLAG_KINDS = [50, 30, 20, 10, 5, 1];
 
+  // 원작의 스테이지 카운터는 8비트다. 255 판을 깨면 0 으로 넘어간다.
+  var MAX_STAGE = 255;
+
   var Scoring = {
     TABLE: TABLE,
     BOSS_ESCORT: BOSS_ESCORT,
@@ -29,6 +32,7 @@
     EXTRA_FIRST: EXTRA_FIRST,
     EXTRA_EVERY: EXTRA_EVERY,
     FLAG_KINDS: FLAG_KINDS,
+    MAX_STAGE: MAX_STAGE,
     CHALLENGE_PERFECT: 10000,
     CHALLENGE_PER_HIT: 100,
 
@@ -76,6 +80,14 @@
       return out;
     },
 
+    /**
+     * 다음 판 번호. 카운터가 8비트라 255 다음은 0 이고(STAGE 0), 그 뒤는 다시 1 이다.
+     * 원작의 롤오버 버그를 그대로 흉내 낸다.
+     */
+    nextStage: function (stage) {
+      return stage >= MAX_STAGE ? 0 : stage + 1;
+    },
+
     /** 챌린지 스테이지는 3, 그 뒤로 네 판마다 온다. */
     isChallenge: function (stage) {
       return stage >= 3 && (stage - 3) % 4 === 0;
@@ -94,7 +106,9 @@
 
     /** 난이도 — 판이 오를수록 자주, 빠르게 내려온다. */
     difficulty: function (stage) {
-      var t = Math.min(1, (stage - 1) / 24);
+      // 롤오버한 0 판은 255 판의 난이도를 그대로 물려받는다 — 원작 최고 난이도 설정과 같다.
+      var n = stage === 0 ? MAX_STAGE + 1 : stage;
+      var t = Math.max(0, Math.min(1, (n - 1) / 24));
       return {
         diveInterval: Math.round(96 - 56 * t),   // 강하 사이 프레임 수
         diveSpeed: 1.35 + 0.75 * t,              // 강하 속도(px/프레임)
