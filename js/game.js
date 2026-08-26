@@ -34,6 +34,7 @@
   var high = 0;
   var lives = 0;
   var stageNo = 0;
+  var startAt = 1;          // 새 게임이 시작하는 판 — URL 의 ?stage= 로 바꾼다
   var shotsFired = 0;
   var shotsHit = 0;
 
@@ -129,7 +130,7 @@
   function newGame() {
     score = 0;
     lives = 3;
-    stageNo = 0;
+    stageNo = startAt - 1;      // nextStage 가 한 칸 올려 startAt 이 된다 (0 판은 -1 에서 온다)
     shotsFired = 0;
     shotsHit = 0;
     resultsIdle = 0;
@@ -880,6 +881,19 @@
     },
 
     autoFire: function () { return autoFire; },
+
+    /**
+     * 새 게임이 시작할 판을 정한다. 0~255 의 정수만 받고 그 밖의 값은 무시한다.
+     * 이미 돌고 있는 판에는 영향이 없다 — 다음 새 게임부터 적용된다.
+     * @returns 적용된 시작 판 번호
+     */
+    setStartStage: function (value) {
+      var n = C.parseStage(value);
+      if (n !== null) { startAt = n; }
+      return startAt;
+    },
+
+    startStage: function () { return startAt; },
     playIntro: function () { A.wake(); A.intro(); },
     resize: resize,
 

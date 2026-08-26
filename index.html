@@ -272,6 +272,13 @@
 
   Game.boot(document.getElementById('screen'));
 
+  // ?stage=15 로 열면 그 판부터 시작한다. 0~255 의 정수만 받고 나머지는 무시한다.
+  // (255 를 깨면 원작처럼 STAGE 0 으로 넘어간다 — 0 도 직접 고를 수 있다.)
+  try {
+    var wanted = new URLSearchParams(location.search).get('stage');
+    if (wanted !== null) { Game.setStartStage(wanted); }
+  } catch (err) { /* 아주 낡은 브라우저 — 1 판부터 시작한다 */ }
+
   var help = document.getElementById('help');
 
   // ★누른 뒤 포커스를 떼어 낸다 — 버튼에 포커스가 남으면 그 다음부터 스페이스가

@@ -81,6 +81,19 @@
     },
 
     /**
+     * 시작 판으로 쓸 수 있는 값인지 본다 — 0~255 의 정수만 통과한다.
+     * URL 의 ?stage= 처럼 밖에서 들어온 값을 거르는 자리다.
+     * @returns 판 번호, 쓸 수 없는 값이면 null
+     */
+    parseStage: function (value) {
+      if (value === null || value === undefined || value === '') { return null; }
+      var n = Number(value);
+      if (!isFinite(n) || Math.floor(n) !== n) { return null; }
+      if (n < 0 || n > MAX_STAGE) { return null; }
+      return n;
+    },
+
+    /**
      * 다음 판 번호. 카운터가 8비트라 255 다음은 0 이고(STAGE 0), 그 뒤는 다시 1 이다.
      * 원작의 롤오버 버그를 그대로 흉내 낸다.
      */

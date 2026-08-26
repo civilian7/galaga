@@ -289,6 +289,18 @@ Motion and colour are checked by running the game and looking at it.</p>
   ok(C.difficulty(1).diveInterval > C.difficulty(0).diveInterval,
      'the stage after the rollover is easy again');
 
+  group('START STAGE');
+  eq(C.parseStage('15'), 15, 'a plain number is taken');
+  eq(C.parseStage('1'), 1, 'stage 1 is taken');
+  eq(C.parseStage('0'), 0, 'stage 0 is a legal choice');
+  eq(C.parseStage('255'), 255, 'the last stage is taken');
+  eq(C.parseStage('256'), null, 'past the counter is refused');
+  eq(C.parseStage('-1'), null, 'below zero is refused');
+  eq(C.parseStage('3.5'), null, 'a fraction is refused');
+  eq(C.parseStage('abc'), null, 'a word is refused');
+  eq(C.parseStage(''), null, 'an empty value is refused');
+  eq(C.parseStage(null), null, 'nothing is refused');
+
   // ---- 결과 -----------------------------------------------------------------
   var sum = document.getElementById('summary');
   sum.className = fail === 0 ? 'ok' : 'bad';
