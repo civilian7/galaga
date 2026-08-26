@@ -1,4 +1,53 @@
-저작권 (c) 2026 civilian7
+Copyright (c) 2026 civilian7
+
+
+ENGLISH
+=======
+
+The code and documents written in this repository (index.html, js/, tests.html,
+docs/, README.md) are available under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International licence (CC BY-NC-SA 4.0).
+
+    Summary   https://creativecommons.org/licenses/by-nc-sa/4.0/
+    Full text https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+  Attribution   (BY)   Give credit, and say so if you changed anything.
+  NonCommercial (NC)   You may not use it for commercial purposes.
+  ShareAlike    (SA)   Derivative works carry the same licence.
+
+
+Relationship to the original
+----------------------------
+
+GALAGA was made by Namco in 1981; the trademark and copyright belong to Bandai
+Namco Entertainment. This repository is unaffiliated with that company and was
+not authorised by it. It is a fan remake, written from scratch, that follows the
+rules and the flow of the original.
+
+Nothing from the original was taken.
+
+  Sprites   16x16 dot patterns were drawn by hand and stored as data in
+            js/sprites.js. No graphics were extracted or copied from the
+            original ROM.
+  Sound     There are no audio files. Everything is synthesised with Web Audio
+            on the spot.
+  Numbers   The formation layout, score table, challenging-stage cadence and so
+            on were reimplemented from publicly documented behaviour so that
+            they match the original rules.
+
+If a rights holder or other legitimately interested party asks, this will be
+taken down at once.
+
+
+Sources consulted
+-----------------
+
+Namuwiki article on GALAGA (CC BY-NC-SA 2.0 KR)
+https://namu.wiki/w/갤러그
+
+
+한국어
+======
 
 이 저장소에서 직접 작성한 코드와 문서(index.html, js/, tests.html, docs/,
 README.md)는 Creative Commons 저작자표시-비영리-동일조건변경허락 4.0 국제
@@ -17,12 +66,12 @@ README.md)는 Creative Commons 저작자표시-비영리-동일조건변경허�
 
 「갤러가(GALAGA)」는 1981년 남코가 만든 게임이며, 상표와 저작권은
 반다이남코엔터테인먼트에 있습니다. 이 저장소는 그 회사와 아무 관계가 없고
-승인을 받지도 않았습니다. 규칙과 진행 방식을 참고해 **처음부터 다시 만든**
+승인을 받지도 않았습니다. 규칙과 진행 방식을 참고해 처음부터 다시 만든
 팬 리메이크입니다.
 
 원작의 것을 가져다 쓴 것은 없습니다.
 
-  스프라이트   16×16 도트 패턴을 직접 그려 js/sprites.js 에 데이터로 넣었습니다.
+  스프라이트   16x16 도트 패턴을 직접 그려 js/sprites.js 에 데이터로 넣었습니다.
                원작 ROM 의 그래픽을 추출하거나 복제하지 않았습니다.
   소리         음원 파일이 없습니다. Web Audio 로 그때그때 합성합니다.
   경로·수치    편대 구성·점수표·챌린지 주기 등은 공개된 자료를 참고해

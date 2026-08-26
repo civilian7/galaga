@@ -1,3 +1,108 @@
+# GALAGA
+
+A browser remake of Namco's 1981 arcade game. The formation flies in and takes its places,
+a Boss Galaga stops overhead to open its tractor beam and hauls your fighter away, and
+shooting that boss down wins it back as a dual fighter — the same game, not a game like it.
+
+**▶ [Play it](https://civilian7.github.io/galaga/)**
+
+*[한국어 설명은 아래에](#갤러그)*
+
+## What is in it
+
+- **The original rules** — a 40-strong formation (20 zako · 16 goei · 4 bosses) arriving in
+  five flights, diving attacks, the original score table, an extra fighter at 20,000 points
+  and every 70,000 after that.
+- **Tractor beam and dual fighter** — a boss stops and opens its beam; getting caught costs
+  a life. Shoot that boss down and win the fighter back: twice the firepower, twice the hitbox.
+- **Challenging stages** — stage 3, then every fourth stage. Forty enemies fly through without
+  shooting back; clearing all forty pays 10,000.
+- **Hit-miss ratio** — shots fired, hits and accuracy on the game-over screen, like the original.
+- **The dots live in the source** — there is not one image file. Each 16×16 pattern is an array
+  of strings, baked onto a canvas at boot.
+- **No sound files either** — everything is synthesised with Web Audio on the spot.
+- **60fps fixed timestep** — a 120Hz display does not make the game run twice as fast.
+- Works on a phone: drag to move, hold to keep firing.
+
+## Controls
+
+| | |
+|---|---|
+| Move | `←` `→` or `A` `D` |
+| Fire | `Space` · tap the screen |
+| Start | `Enter` or `Space` |
+| Pause | `P` |
+| Phone | **Drag** to move; hold to keep firing |
+
+Only **two shots** may be on screen at once. A dual fighter gets four.
+
+## Scoring
+
+| | In formation | In flight |
+|---|---:|---:|
+| Zako (blue bee) | 50 | 100 |
+| Goei (red butterfly) | 80 | 160 |
+| Boss Galaga | 150 | 400 / 800 / 1600 |
+| Captured fighter | — | 1000 |
+
+A boss takes **two hits** — the first turns it from cyan to violet. A boss that dives with
+escorts is worth more while they live: 400 alone, 800 with one, **1600** with two.
+
+## Tractor beam
+
+A boss breaks off, stops overhead and opens its beam. Get caught and your fighter is pulled up
+under the boss, and that **costs you a life**. Shoot that boss down and the captured fighter
+comes back for you — **touch it to merge**. Shoot it by mistake and you get 1000 points and lose
+it, a profit you did not want.
+
+## Layout
+
+No build step and no dependencies. Open `index.html` in a browser and it runs.
+
+```
+index.html        markup · CSS · boot
+js/sprites.js     dot patterns · sprite cache · 5×7 font        (pure)
+js/audio.js       Web Audio effects and music                   (pure)
+js/paths.js       path builder · formation slots · entry/dive    (pure)
+js/scoring.js     score table · extras · flags · accuracy        (pure)
+js/entities.js    fighter · enemies · shots · explosions
+js/stage.js       stage flow · flight launches · challenge stages
+js/game.js        loop · state machine · input · HUD · drawing
+tests.html        self check over the pure modules — open it in a browser
+docs/superpowers/ design document and implementation plan
+```
+
+Paths are drawn with a **turtle** — it carries a position and a heading, and you tell it to go
+forward or to turn. The drawn path is then resampled at 1px intervals, so an entity only has to
+carry *how far it has travelled*; changing its speed never distorts the trajectory.
+
+```js
+// up from the bottom left, one full loop, then away to the top
+turtle(64, H + 40, -PI/2).forward(120).turn(28, 360).forward(66).turn(34, 90).forward(46)
+```
+
+## Running it
+
+```
+git clone https://github.com/civilian7/galaga.git
+cd galaga
+start index.html          # open on macOS, xdg-open on Linux
+```
+
+`tests.html` runs the moment you open it — it checks scoring, formation coordinates, path
+sampling, stage flags, accuracy and sprite dimensions. It does not check motion or colour;
+running the game and looking at it is faster and more accurate for those.
+
+## Licence
+
+Code and documents written here are under [CC BY-NC-SA 4.0](LICENSE).
+
+GALAGA is a trademark of Bandai Namco Entertainment. This repository is unaffiliated and
+unauthorised, and **uses none of the original graphics or audio** — the sprites were drawn from
+scratch and the sound is synthesised. See [LICENSE](LICENSE).
+
+---
+
 # 갤러그
 
 1981년 남코 「갤러가」를 브라우저로 옮긴 것입니다.
@@ -5,6 +110,8 @@
 그것을 되찾아 두 대가 되는 — 오락실에서 하던 그 게임 그대로입니다.
 
 **▶ [바로 플레이](https://civilian7.github.io/galaga/)**
+
+화면에 나오는 글자는 원작을 따라 모두 영문입니다.
 
 ## 특징
 
